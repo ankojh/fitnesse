@@ -1,6 +1,7 @@
 import type {
   ApiError as ApiErrorPayload,
   Me,
+  NowView,
   Settings,
   SyncSummary,
 } from "../../shared/types";
@@ -74,5 +75,5 @@ export const api = {
   getSync: () => request<SyncSummary>("/api/sync"),
   syncNow: () => request<SyncSummary>("/api/sync", jsonPost()),
   repairSync: () => request<SyncSummary>("/api/sync/repair", jsonPost()),
-  demoTick: () => request<SyncSummary>("/api/demo/tick", jsonPost()),
+  demoTick: () => request<NowView>("/api/demo/tick", jsonPost()),
 };

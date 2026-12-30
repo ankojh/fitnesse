@@ -130,7 +130,7 @@ JSON only. Errors: `{ "error": { "code": string, "message": string } }`. Every n
 | `POST /api/connect/disconnect` | `{}` → `Me` |
 | `GET /api/sync` / `POST /api/sync` | → `SyncSummary`; POST runs one step, at most once per 30 s (demo mode has no 30 s limit so the page can drive the import) |
 | `POST /api/sync/repair` | `{}` → `SyncSummary`; queues a refetch of the last 14 days |
-| `POST /api/demo/tick` | demo only → `SyncSummary` until the engine ticket replaces it with `NowView`; runs the same function as cron |
+| `POST /api/demo/tick` | demo only → `NowView`; runs the same function as cron |
 | `GET /api/now` | → `NowView` |
 | `GET /api/day?date=YYYY-MM-DD` | → `DayView` |
 | `POST /api/blocks/start` | `{targetMin?, expectedSpanId: string\|null}` → `NowView` |

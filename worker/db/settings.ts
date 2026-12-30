@@ -8,6 +8,15 @@ function mergeDefaults(value: unknown): Settings {
   return { ...DEFAULT_SETTINGS, ...(value as Partial<Settings>) };
 }
 
+export function parseSettingsJson(json: string | null | undefined): Settings {
+  if (!json) return { ...DEFAULT_SETTINGS };
+  try {
+    return mergeDefaults(JSON.parse(json) as unknown);
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
 export async function getSettings(
   db: D1Database,
   userId: string,
@@ -16,12 +25,7 @@ export async function getSettings(
     .prepare("SELECT json FROM settings WHERE user_id = ?1")
     .bind(userId)
     .first<{ json: string }>();
-  if (!row) return { ...DEFAULT_SETTINGS };
-  try {
-    return mergeDefaults(JSON.parse(row.json) as unknown);
-  } catch {
-    return { ...DEFAULT_SETTINGS };
-  }
+  return parseSettingsJson(row?.json);
 }
 
 export async function saveSettings(

@@ -172,6 +172,13 @@ function shiftInterval(
   return { start, end };
 }
 
+export function shiftForDate(
+  date: string,
+  settings: ShiftSettings,
+): DayBounds | null {
+  return shiftInterval(date, settings);
+}
+
 export function shiftAt(
   ms: number,
   settings: ShiftSettings,

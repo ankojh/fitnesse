@@ -119,6 +119,7 @@ function Shell() {
         .demoTick()
         .then(() => {
           void queryClient.invalidateQueries({ queryKey: ["sync"] });
+          void queryClient.invalidateQueries({ queryKey: ["now"] });
         })
         .catch(() => {
           // The next tick or manual sync will try again.

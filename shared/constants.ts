@@ -36,6 +36,7 @@ export const FOCUSED_WINDOW_HOURS = 12;
 export const NUDGE_CAP_WINDOW_HOURS = 24;
 
 // Design 6.2 Readiness
+export const ROBUST_SCALE_FACTOR = 1.4826;
 export const READINESS_NIGHT_MAX_AGE_HOURS = 20;
 export const MAIN_SLEEP_MIN_MINUTES = 180;
 export const READINESS_BASELINE_NIGHTS = 28;
@@ -126,6 +127,11 @@ export const BREAK_LONG_MINUTES = 15;
 export const BREAK_SHORT_UNTIL_ELAPSED_MINUTES = 30;
 export const BREAK_LONG_AFTER_ELAPSED_MINUTES = 90;
 export const WALK_SUGGEST_SITTING_MINUTES = 45;
+
+// Check-ins and live freshness
+export const CHECKIN_CONTEXT_MINUTES = 10;
+export const CHECKIN_UNDO_MINUTES = 2;
+export const LIVE_MAX_AGE_MINUTES = 3;
 
 // Design 6.6 Nudge policy
 export const NUDGE_MAX_PER_EPISODE = 2;

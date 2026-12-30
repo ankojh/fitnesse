@@ -1,4 +1,5 @@
 import {
+  BASELINE_SYNC_INTERVAL_HOURS,
   DEVICE_SYNC_INTERVAL_HOURS,
   MINUTES_BACKFILL_DAYS,
   MINUTES_BACKFILL_SLICE_HOURS,
@@ -41,6 +42,7 @@ import {
   queueGapBackfills,
   releaseLease,
   setBackfillRange,
+  setPartDue,
   tryAcquireLease,
   updateDevice,
   updateWatermark,
@@ -59,6 +61,7 @@ import { addDays, localDate, localHour } from "../lib/time";
 import { DemoSource } from "./demo-source";
 import { GoogleSource, HealthApiError } from "./google-source";
 import type { HealthSource, MinutePoint } from "./source";
+import { refreshBaseline } from "../run/baseline";
 
 const ALL_PARTS: readonly SyncPartName[] = [
   "hr",
@@ -67,6 +70,7 @@ const ALL_PARTS: readonly SyncPartName[] = [
   "device",
   "minutes_backfill",
   "nights_backfill",
+  "baseline",
   "prune",
 ];
 
@@ -74,6 +78,7 @@ const OTHER_PRIORITY: readonly SyncPartName[] = [
   "minutes_backfill",
   "nights_backfill",
   "nights",
+  "baseline",
   "device",
   "prune",
 ];
@@ -100,7 +105,7 @@ function partGranted(part: SyncPartName, granted: Set<ScopeGroup>): boolean {
     case "prune":
       return true;
     case "baseline":
-      return false;
+      return granted.has("vitals") && granted.has("activity");
   }
 }
 
@@ -560,6 +565,14 @@ export async function syncStep(
               cursor: finished ? rangeEnd : sliceEnd,
               rangeEnd,
             });
+            if (finished) {
+              await setPartDue(db, {
+                userId,
+                part: "baseline",
+                lockToken,
+                dueAt: now,
+              });
+            }
           };
 
           if (cursor !== null && rangeEnd !== null && cursor >= rangeEnd) {
@@ -657,6 +670,14 @@ export async function syncStep(
                 cursor: finished ? rangeEnd : newCursor,
                 rangeEnd,
               });
+              if (finished) {
+                await setPartDue(db, {
+                  userId,
+                  part: "baseline",
+                  lockToken,
+                  dueAt: now,
+                });
+              }
             }
           }
         } else if (part === "nights") {
@@ -708,6 +729,17 @@ export async function syncStep(
             part,
             lockToken,
             dueAt: now + DEVICE_SYNC_INTERVAL_HOURS * MS_PER_HOUR,
+            lastOkAt: now,
+            cursor: row.cursor,
+            rangeEnd: row.range_end,
+          });
+        } else if (part === "baseline") {
+          await refreshBaseline(env, userId, now, settings);
+          await markPartSuccess(db, {
+            userId,
+            part,
+            lockToken,
+            dueAt: now + BASELINE_SYNC_INTERVAL_HOURS * MS_PER_HOUR,
             lastOkAt: now,
             cursor: row.cursor,
             rangeEnd: row.range_end,

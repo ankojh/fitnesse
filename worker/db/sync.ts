@@ -183,6 +183,26 @@ export async function markPartNotGranted(
   return (result.meta.changes ?? 0) > 0;
 }
 
+export async function setPartDue(
+  db: D1Database,
+  input: {
+    userId: string;
+    part: SyncPartName;
+    lockToken: string;
+    dueAt: number;
+  },
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE sync_parts SET due_at = ?3
+       WHERE user_id = ?1 AND part = ?2
+         AND EXISTS (SELECT 1 FROM sync_state WHERE user_id = ?1 AND lock_token = ?4)`,
+    )
+    .bind(input.userId, input.part, input.dueAt, input.lockToken)
+    .run();
+  return (result.meta.changes ?? 0) > 0;
+}
+
 export async function setBackfillRange(
   db: D1Database,
   input: {

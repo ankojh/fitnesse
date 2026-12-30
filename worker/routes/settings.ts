@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { settingsPatchSchema } from "../../shared/schemas";
 import type { Settings } from "../../shared/types";
 import type { AppEnv } from "../context";
+import { markBaselineDue } from "../db/baselines";
 import { getSettings, saveSettings } from "../db/settings";
 
 export const settingsRoutes = new Hono<AppEnv>();
@@ -37,6 +38,16 @@ settingsRoutes.patch("/api/settings", async (c) => {
 
   const current = await getSettings(c.env.DB, user.id);
   const next: Settings = { ...current, ...parsed.data };
+  const now = Date.now();
   await saveSettings(c.env.DB, user.id, next);
+  const changedSchedule =
+    current.timeZone !== next.timeZone ||
+    current.workStart !== next.workStart ||
+    current.workEnd !== next.workEnd ||
+    [...current.workDays].sort((a, b) => a - b).join(",") !==
+      [...next.workDays].sort((a, b) => a - b).join(",");
+  if (changedSchedule) {
+    await markBaselineDue(c.env.DB, user.id, now);
+  }
   return c.json(next);
 });

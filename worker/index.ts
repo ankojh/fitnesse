@@ -10,9 +10,12 @@ import {
   type Env,
 } from "./env";
 import { authRoutes } from "./routes/auth";
+import { checkinRoutes } from "./routes/checkins";
 import { connectRoutes } from "./routes/connect";
+import { dayRoutes } from "./routes/day";
 import { healthRoutes } from "./routes/health";
 import { meRoutes } from "./routes/me";
+import { nowRoutes } from "./routes/now";
 import { settingsRoutes } from "./routes/settings";
 import { syncRoutes } from "./routes/sync";
 import { runCron } from "./run/cron";
@@ -145,6 +148,9 @@ export function createApp(
   app.route("/", authRoutes);
   app.route("/", connectRoutes);
   app.route("/", syncRoutes);
+  app.route("/", nowRoutes);
+  app.route("/", checkinRoutes);
+  app.route("/", dayRoutes);
 
   app.notFound((c) => {
     if (new URL(c.req.url).pathname.startsWith("/api/")) {

@@ -52,12 +52,12 @@ export const settingsPatchSchema = settingsSchema.partial();
 export const emptyBodySchema = z.strictObject({});
 
 export const blockStartSchema = z.strictObject({
-  targetMin: z.number().int().positive().optional(),
+  targetMin: z.number().int().min(20).max(90).optional(),
   expectedSpanId: z.string().nullable(),
 });
 
 export const breakStartSchema = z.strictObject({
-  plannedMin: z.number().int().positive().optional(),
+  plannedMin: z.number().int().min(5).max(30).optional(),
   expectedSpanId: z.string().nullable(),
   expectedEpisode: z.string().optional(),
 });

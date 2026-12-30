@@ -1,5 +1,32 @@
 import type { NightPoint } from "../health/source";
 
+export interface MinuteRow {
+  minute: number;
+  hr: number | null;
+  steps: number | null;
+  live_hr: number | null;
+  live_rmssd: number | null;
+  live_resp: number | null;
+}
+
+export async function getMinutesRange(
+  db: D1Database,
+  userId: string,
+  fromMinute: number,
+  toMinuteExclusive: number,
+): Promise<MinuteRow[]> {
+  const result = await db
+    .prepare(
+      `SELECT minute, hr, steps, live_hr, live_rmssd, live_resp
+       FROM minutes
+       WHERE user_id = ?1 AND minute >= ?2 AND minute < ?3
+       ORDER BY minute ASC`,
+    )
+    .bind(userId, fromMinute, toMinuteExclusive)
+    .all<MinuteRow>();
+  return result.results;
+}
+
 export async function upsertHeartRate(
   db: D1Database,
   userId: string,

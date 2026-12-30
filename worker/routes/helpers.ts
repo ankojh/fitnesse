@@ -51,6 +51,46 @@ export function withSetCookie(response: Response, cookie: string): Response {
   });
 }
 
+export async function parseJsonBody<T>(
+  c: Context<AppEnv>,
+  schema: {
+    safeParse: (
+      value: unknown,
+    ) =>
+      | { success: true; data: T }
+      | { success: false; error: { issues: { message?: string }[] } };
+  },
+): Promise<{ ok: true; data: T } | { ok: false; response: Response }> {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return {
+      ok: false,
+      response: c.json(
+        { error: { code: "invalid_json", message: "Expected a JSON body" } },
+        400,
+      ),
+    };
+  }
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      response: c.json(
+        {
+          error: {
+            code: "invalid_body",
+            message: parsed.error.issues[0]?.message ?? "Invalid body",
+          },
+        },
+        400,
+      ),
+    };
+  }
+  return { ok: true, data: parsed.data };
+}
+
 export async function rejectInvalidEmptyBody(
   c: Context<AppEnv>,
 ): Promise<Response | null> {

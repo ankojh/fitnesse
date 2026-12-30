@@ -5,6 +5,7 @@ import {
 } from "../db/cron";
 import { deleteExpiredStates } from "../db/oauth-states";
 import { deleteExpiredSessions } from "../db/sessions";
+import { storeTimeouts } from "../db/spans";
 import { ensureUser, userExists } from "../db/users";
 import {
   DEMO_USER_ID,
@@ -12,13 +13,15 @@ import {
   type Env,
 } from "../env";
 import { createHealthSource, syncStep } from "../health/sync";
+import { evaluate } from "./evaluate";
 
 async function evaluateAndNudge(
-  _env: Env,
-  _userId: string,
-  _now: number,
+  env: Env,
+  userId: string,
+  now: number,
 ): Promise<void> {
-  // Filled in by the nudge ticket.
+  await evaluate(env, userId, now);
+  // Nudge policy arrives with the nudge ticket.
 }
 
 export async function runCron(env: Env, now: number): Promise<void> {
@@ -69,6 +72,7 @@ export async function runCron(env: Env, now: number): Promise<void> {
     const userIds = await listEvaluateUsers(env.DB, liveCutoff);
     for (const userId of userIds) {
       try {
+        await storeTimeouts(env.DB, userId, now);
         await evaluateAndNudge(env, userId, now);
       } catch {
         // One user's failure never stops another user.
