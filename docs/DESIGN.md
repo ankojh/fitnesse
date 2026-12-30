@@ -128,9 +128,9 @@ JSON only. Errors: `{ "error": { "code": string, "message": string } }`. Every n
 | `POST /api/auth/logout` | `{}` → `{ok:true}` |
 | `GET /api/connect/start`, `GET /api/connect/callback` | redirects |
 | `POST /api/connect/disconnect` | `{}` → `Me` |
-| `GET /api/sync` / `POST /api/sync` | → `SyncSummary`; POST runs one step, at most once per 30 s |
-| `POST /api/sync/repair` | `{}` → queues a refetch of the last 14 days |
-| `POST /api/demo/tick` | demo only → `NowView` |
+| `GET /api/sync` / `POST /api/sync` | → `SyncSummary`; POST runs one step, at most once per 30 s (demo mode has no 30 s limit so the page can drive the import) |
+| `POST /api/sync/repair` | `{}` → `SyncSummary`; queues a refetch of the last 14 days |
+| `POST /api/demo/tick` | demo only → `SyncSummary` until the engine ticket replaces it with `NowView`; runs the same function as cron |
 | `GET /api/now` | → `NowView` |
 | `GET /api/day?date=YYYY-MM-DD` | → `DayView` |
 | `POST /api/blocks/start` | `{targetMin?, expectedSpanId: string\|null}` → `NowView` |
@@ -322,7 +322,7 @@ Cron `*/5 * * * *`, in this order. A failure in one step never stops a later one
 | `hr`, `steps` | from `through - 30 min` (first time: now - 60 min), at most 24 h back, to now | 5 min |
 | `nights` | last 3 dates | 30 min until today's night has sleep and every granted daily value, or until 14:00 local; then 6 h |
 | `device` | paired devices | 1 h |
-| `minutes_backfill` | one 12-hour slice from `cursor` towards `range_end`, then advance | 5 min while running, else idle |
+| `minutes_backfill` | one 12-hour slice from `cursor` towards `range_end`, then advance | now while running, else idle |
 | `nights_backfill` | 14 dates per run, 42 in total | same |
 | `baseline` | 6.3 | daily, and when a backfill finishes |
 | `prune` | delete `minutes` older than 30 days, at most 5000 rows | daily |

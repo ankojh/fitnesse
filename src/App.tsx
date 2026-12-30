@@ -112,6 +112,21 @@ function Shell() {
     previousEmail.current = email;
   }, [me, queryClient]);
 
+  useEffect(() => {
+    if (me?.mode !== "demo") return;
+    const timer = window.setInterval(() => {
+      api
+        .demoTick()
+        .then(() => {
+          void queryClient.invalidateQueries({ queryKey: ["sync"] });
+        })
+        .catch(() => {
+          // The next tick or manual sync will try again.
+        });
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [me?.mode, queryClient]);
+
   const onPrivacy = location.pathname === "/privacy";
 
   if (onPrivacy) {

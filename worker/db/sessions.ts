@@ -53,3 +53,13 @@ export async function deleteSessionsForUser(
     .bind(userId)
     .run();
 }
+
+export async function deleteExpiredSessions(
+  db: D1Database,
+  now: number,
+): Promise<void> {
+  await db
+    .prepare("DELETE FROM sessions WHERE expires_at <= ?1")
+    .bind(now)
+    .run();
+}

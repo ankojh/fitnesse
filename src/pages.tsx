@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
 import type { Me, ScopeGroup } from "../shared/types";
 import { DisclosureDialog } from "./components/DisclosureDialog";
+import { SyncPanel } from "./components/SyncPanel";
 import { api, ApiError } from "./lib/api";
 
 const MISSING_GROUP_COPY: Record<
@@ -172,6 +173,7 @@ export function HomePage({ me }: { me: Me }) {
           Demo mode uses generated data on this computer. Google sign-in and
           Fitbit connection are turned off in demo mode.
         </p>
+        <SyncPanel mode="demo" />
       </section>
     );
   }
@@ -194,6 +196,7 @@ export function HomePage({ me }: { me: Me }) {
         </h2>
         <ConnectControl me={me} />
       </section>
+      <SyncPanel mode="live" />
     </section>
   );
 }

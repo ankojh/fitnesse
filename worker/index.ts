@@ -14,6 +14,7 @@ import { connectRoutes } from "./routes/connect";
 import { healthRoutes } from "./routes/health";
 import { meRoutes } from "./routes/me";
 import { settingsRoutes } from "./routes/settings";
+import { syncRoutes } from "./routes/sync";
 import { runCron } from "./run/cron";
 
 const PUBLIC_LIVE_ROUTES = new Set([
@@ -143,6 +144,7 @@ export function createApp(
   app.route("/", settingsRoutes);
   app.route("/", authRoutes);
   app.route("/", connectRoutes);
+  app.route("/", syncRoutes);
 
   app.notFound((c) => {
     if (new URL(c.req.url).pathname.startsWith("/api/")) {

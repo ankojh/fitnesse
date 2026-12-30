@@ -117,6 +117,10 @@ export function localDate(ms: number, timeZone: string): string {
   return formatDate(p.year, p.month, p.day);
 }
 
+export function localHour(ms: number, timeZone: string): number {
+  return wallParts(ms, timeZone).hour;
+}
+
 export function zonedToUtc(date: string, time: string, timeZone: string): number {
   const [year, month, day] = parseDate(date);
   const [hour, minute] = parseTime(time);

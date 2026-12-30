@@ -46,6 +46,16 @@ export async function countUnexpiredStates(
   return row?.n ?? 0;
 }
 
+export async function deleteExpiredStates(
+  db: D1Database,
+  now: number,
+): Promise<void> {
+  await db
+    .prepare("DELETE FROM oauth_states WHERE expires_at <= ?1")
+    .bind(now)
+    .run();
+}
+
 export async function consumeOAuthState(
   db: D1Database,
   input: {

@@ -2,6 +2,7 @@ import type {
   ApiError as ApiErrorPayload,
   Me,
   Settings,
+  SyncSummary,
 } from "../../shared/types";
 
 export class ApiError extends Error {
@@ -70,4 +71,8 @@ export const api = {
   logout: () => request<{ ok: true }>("/api/auth/logout", jsonPost()),
   disconnect: () =>
     request<Me>("/api/connect/disconnect", jsonPost()),
+  getSync: () => request<SyncSummary>("/api/sync"),
+  syncNow: () => request<SyncSummary>("/api/sync", jsonPost()),
+  repairSync: () => request<SyncSummary>("/api/sync/repair", jsonPost()),
+  demoTick: () => request<SyncSummary>("/api/demo/tick", jsonPost()),
 };
