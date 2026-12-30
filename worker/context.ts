@@ -10,6 +10,8 @@ export interface AppEnv {
   Variables: {
     mode: Mode;
     user: AppUser | null;
+    sessionHash: string | null;
+    googleFetch: typeof fetch;
   };
 }
 
@@ -23,10 +25,37 @@ export const SECURITY_HEADERS = {
 } as const;
 
 export function applySecurityHeaders(response: Response): Response {
-  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
-    response.headers.set(name, value);
+  const headers = new Headers();
+  const cookies: string[] = [];
+
+  response.headers.forEach((value, name) => {
+    if (name.toLowerCase() === "set-cookie") return;
+    headers.set(name, value);
+  });
+
+  if (typeof response.headers.getSetCookie === "function") {
+    cookies.push(...response.headers.getSetCookie());
+  } else {
+    const single = response.headers.get("Set-Cookie");
+    if (single) cookies.push(single);
   }
-  return response;
+  for (const cookie of cookies) {
+    headers.append("Set-Cookie", cookie);
+  }
+
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    headers.set(name, value);
+  }
+
+  const body =
+    response.status === 204 || response.status === 205 || response.status === 304
+      ? null
+      : response.body;
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 export function errorResponse(

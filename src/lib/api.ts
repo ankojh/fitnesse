@@ -53,6 +53,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+const jsonPost = (body: unknown = {}): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
 export const api = {
   getMe: () => request<Me>("/api/me"),
   patchSettings: (patch: Partial<Settings>) =>
@@ -61,4 +67,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch),
     }),
+  logout: () => request<{ ok: true }>("/api/auth/logout", jsonPost()),
+  disconnect: () =>
+    request<Me>("/api/connect/disconnect", jsonPost()),
 };

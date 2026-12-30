@@ -12,6 +12,7 @@ const queryClient = new QueryClient({
 
 setUnauthorizedHandler(() => {
   queryClient.clear();
+  window.location.reload();
 });
 
 const rootElement = document.getElementById("root");

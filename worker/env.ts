@@ -4,6 +4,11 @@ export interface Env {
   APP_ORIGIN?: string;
   VAPID_PUBLIC_KEY?: string;
   PUSH_CONTACT?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  ALLOWED_EMAILS?: string;
+  TOKEN_KEY?: string;
+  VAPID_PRIVATE_JWK?: string;
 }
 
 export type Mode = "demo" | "live";

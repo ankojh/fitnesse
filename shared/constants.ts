@@ -4,6 +4,13 @@ export const MS_PER_MINUTE = 60_000;
 export const MS_PER_HOUR = 3_600_000;
 export const MS_PER_DAY = 86_400_000;
 
+// Accounts and OAuth (Design 8)
+export const SESSION_TTL_DAYS = 30;
+export const OAUTH_STATE_TTL_MINUTES = 10;
+export const ACCESS_TOKEN_REFRESH_MARGIN_MINUTES = 2;
+export const MAX_ACTIVE_OAUTH_STATES = 50;
+export const GOOGLE_REQUEST_TIMEOUT_MS = 10_000;
+
 // Settings defaults and validation ranges (Design 4)
 export const SETTINGS_LIMITS = {
   sleepNeedMin: { min: 360, max: 600 },
