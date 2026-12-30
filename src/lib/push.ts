@@ -4,6 +4,32 @@ export interface BrowserPushSubscription {
   label: string;
 }
 
+const DEVICE_ID_KEY = "fitnesse.pushDeviceId";
+
+export function storedPushDeviceId(): string | null {
+  try {
+    return window.localStorage.getItem(DEVICE_ID_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function rememberPushDeviceId(id: string): void {
+  try {
+    window.localStorage.setItem(DEVICE_ID_KEY, id);
+  } catch {
+    // Storage can be unavailable in private or restricted contexts.
+  }
+}
+
+export function forgetPushDeviceId(): void {
+  try {
+    window.localStorage.removeItem(DEVICE_ID_KEY);
+  } catch {
+    // Storage can be unavailable in private or restricted contexts.
+  }
+}
+
 export function isPushSupported(): boolean {
   return (
     typeof navigator !== "undefined" &&
@@ -156,6 +182,7 @@ export async function enableBrowserPush(
 }
 
 export async function removeBrowserPushSubscription(): Promise<void> {
+  forgetPushDeviceId();
   if (
     typeof navigator === "undefined" ||
     !("serviceWorker" in navigator)

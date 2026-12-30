@@ -4,11 +4,14 @@ import type { PushState, Settings } from "../../shared/types";
 import { api, ApiError } from "../lib/api";
 import {
   enableBrowserPush,
+  forgetPushDeviceId,
   iosSupportsWebPush,
   isIosDevice,
   isPushSupported,
   isStandaloneDisplay,
   notificationPermission,
+  rememberPushDeviceId,
+  storedPushDeviceId,
 } from "../lib/push";
 
 function formatDeviceDate(ms: number): string {
@@ -51,6 +54,9 @@ export function PushSettings({
   const [maxError, setMaxError] = useState<string | null>(null);
   const [testUntil, setTestUntil] = useState<Record<string, number>>({});
   const [clock, setClock] = useState(() => Date.now());
+  const [storedDeviceId, setStoredDeviceId] = useState<string | null>(() =>
+    storedPushDeviceId(),
+  );
 
   useEffect(() => {
     setMaxNudges(String(settings.maxNudgesPerDay));
@@ -99,7 +105,9 @@ export function PushSettings({
         setError("Notification permission wasn't granted.");
         return;
       }
-      await api.subscribePush(result.subscription);
+      const saved = await api.subscribePush(result.subscription);
+      rememberPushDeviceId(saved.id);
+      setStoredDeviceId(saved.id);
       await refreshPush();
       setMessage("This device is set up for nudges.");
     } catch (caught) {
@@ -119,6 +127,10 @@ export function PushSettings({
     setMessage(null);
     try {
       await api.deletePush(id);
+      if (storedDeviceId === id) {
+        forgetPushDeviceId();
+        setStoredDeviceId(null);
+      }
       await refreshPush();
       setMessage("Device removed.");
     } catch (caught) {
@@ -176,6 +188,9 @@ export function PushSettings({
   const needsIosInstall = ios && !standalone;
   const needsIosUpdate = ios && !iosCurrent;
   const blocked = permission === "denied";
+  const thisDeviceListed =
+    storedDeviceId !== null &&
+    devices.some((device) => device.id === storedDeviceId);
   const saveMaxError =
     maxError ?? fieldErrors.maxNudgesPerDay ?? undefined;
 
@@ -305,7 +320,20 @@ export function PushSettings({
           !needsIosUpdate &&
           !needsIosInstall &&
           pushSupported &&
-          !blocked && (
+          !blocked &&
+          thisDeviceListed && (
+            <p className="notice notice--good">
+              Notifications are enabled on this device.
+            </p>
+          )}
+        {!loading &&
+          !loadError &&
+          publicKey !== null &&
+          !needsIosUpdate &&
+          !needsIosInstall &&
+          pushSupported &&
+          !blocked &&
+          !thisDeviceListed && (
             <div className="push-settings__enable">
               <button
                 type="button"
@@ -352,10 +380,18 @@ export function PushSettings({
                 busyDevice?.id === device.id && busyDevice.kind === "remove";
               const testDisabled =
                 busy || cooling || publicKey === null;
+              const isThisDevice = storedDeviceId === device.id;
               return (
                 <li key={device.id} className="push-device">
                   <div className="push-device__info">
-                    <strong>{device.label || "Device"}</strong>
+                    <div className="push-device__title">
+                      <strong>{device.label || "Device"}</strong>
+                      {isThisDevice && (
+                        <span className="push-device__badge">
+                          This device
+                        </span>
+                      )}
+                    </div>
                     <span>
                       Added {formatDeviceDate(device.createdAt)}
                       {device.lastOkAt !== null

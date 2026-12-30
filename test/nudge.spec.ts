@@ -5,6 +5,7 @@ import type {
   NowView,
   Settings,
 } from "../shared/types";
+import { takeNudgeAction } from "../worker/db/nudges";
 import { ensureUser } from "../worker/db/users";
 import { createApp } from "../worker/index";
 import {
@@ -12,6 +13,7 @@ import {
   type RecentNudge,
 } from "../worker/nudge/policy";
 import {
+  isAllowedPushEndpoint,
   sendNudgePush,
   type PushPayload,
 } from "../worker/nudge/push";
@@ -337,6 +339,65 @@ describe("nudge delivery", () => {
     expect(breaks?.n).toBe(0);
   });
 
+  it("takeNudgeAction refuses when a newer block is open", async () => {
+    const env = testEnv();
+    const userId = "nudge-taken-state-changed";
+    await ensureUser(env.DB, userId, null);
+    await env.DB.prepare(
+      `INSERT INTO spans
+        (id, user_id, kind, started_at, ended_at, end_reason, target_min)
+       VALUES (?1, ?2, 'block', ?3, ?4, 'done', 50)`,
+    )
+      .bind(
+        "span-old-state",
+        userId,
+        NOW - 100 * MS_PER_MINUTE,
+        NOW - 10 * MS_PER_MINUTE,
+      )
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO spans (id, user_id, kind, started_at, target_min)
+       VALUES (?1, ?2, 'block', ?3, 50)`,
+    )
+      .bind("span-newer-state", userId, NOW - 5 * MS_PER_MINUTE)
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO nudges (id, user_id, at, episode_key, planned_min, status)
+       VALUES (?1, ?2, ?3, ?4, 10, 'pending')`,
+    )
+      .bind("nudge-state", userId, NOW, "b:span-old-state:0")
+      .run();
+
+    const changed = await takeNudgeAction(env.DB, {
+      id: "nudge-state",
+      userId,
+      episodeKey: "b:span-old-state:0",
+      now: NOW,
+      plannedMin: 10,
+      breakId: "break-state",
+    });
+    expect(changed).toBe(false);
+    const nudge = await env.DB.prepare(
+      "SELECT status, acted_at FROM nudges WHERE id = ?1",
+    )
+      .bind("nudge-state")
+      .first<{ status: string; acted_at: number | null }>();
+    expect(nudge?.status).toBe("pending");
+    expect(nudge?.acted_at).toBeNull();
+    const newer = await env.DB.prepare(
+      "SELECT ended_at FROM spans WHERE id = ?1",
+    )
+      .bind("span-newer-state")
+      .first<{ ended_at: number | null }>();
+    expect(newer?.ended_at).toBeNull();
+    const breaks = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM spans WHERE user_id = ?1 AND kind = 'break'",
+    )
+      .bind(userId)
+      .first<{ n: number }>();
+    expect(breaks?.n).toBe(0);
+  });
+
   it("two runs at the same moment create one nudge", async () => {
     const env = testEnv();
     const userId = "nudge-two-runs";
@@ -618,17 +679,23 @@ describe("nudge delivery", () => {
     expect(Object.keys(payload).sort()).toEqual(["body", "id", "title"]);
   });
 
-  it("refuses invalid push endpoints such as lookalike hosts and ports", async () => {
+  it("accepts the Chromium push host only under /fcm/send/ and refuses invalid endpoints", async () => {
     const env = testEnv();
-    const userId = "nudge-push-bad-endpoints";
+    const userId = "nudge-push-endpoint-cases";
     const session = await createFixtureSession(env, userId, ALLOWED_EMAIL);
     const app = createApp();
-    const endpoints = [
-      "https://fcm.googleapis.com.example.com/send/1",
-      "https://fcm.googleapis.com:8443/send/1",
-    ];
-    for (const endpoint of endpoints) {
-      const response = await app.fetch(
+    expect(
+      isAllowedPushEndpoint("https://jmt17.google.com/fcm/send/fixture"),
+    ).toBe(true);
+    expect(
+      isAllowedPushEndpoint("https://jmt17.google.com/other/fcm/send/fixture"),
+    ).toBe(false);
+    expect(isAllowedPushEndpoint("https://jmt17.google.com/fcm/send")).toBe(
+      false,
+    );
+
+    async function subscribe(endpoint: string): Promise<Response> {
+      return await app.fetch(
         new Request(`${LIVE_ORIGIN}/api/push/subscribe`, {
           method: "POST",
           headers: {
@@ -647,6 +714,22 @@ describe("nudge delivery", () => {
         }),
         env,
       );
+    }
+
+    const allowedEndpoint = "https://jmt17.google.com/fcm/send/fixture";
+    const allowed = await subscribe(allowedEndpoint);
+    expect(allowed.status).toBe(200);
+    const allowedBody = (await allowed.json()) as { id?: string };
+    expect(Object.keys(allowedBody)).toEqual(["id"]);
+    expect(typeof allowedBody.id).toBe("string");
+
+    const endpoints = [
+      "https://fcm.googleapis.com.example.com/send/1",
+      "https://fcm.googleapis.com:8443/send/1",
+      "https://jmt17.google.com/other/fixture",
+    ];
+    for (const endpoint of endpoints) {
+      const response = await subscribe(endpoint);
       expect(response.status).toBe(400);
       const text = await response.text();
       expect(text).not.toContain(endpoint);
@@ -658,7 +741,7 @@ describe("nudge delivery", () => {
     )
       .bind(userId)
       .first<{ n: number }>();
-    expect(rows?.n).toBe(0);
+    expect(rows?.n).toBe(1);
   });
 });
 

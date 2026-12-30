@@ -125,6 +125,5 @@ nudgeRoutes.post("/api/nudges/:id/action", async (c) => {
     if (latest.status === "expired") return nudgeExpired(view);
     return c.json(view);
   }
-  await markNudgeExpired(c.env.DB, user.id, id);
   return stateChanged(view);
 });

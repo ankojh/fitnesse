@@ -237,14 +237,37 @@ export async function takeNudgeAction(
     breakId: string;
   },
 ): Promise<boolean> {
-  const updateNudge = actionUpdateStatement(db, {
-    id: input.id,
-    userId: input.userId,
-    episodeKey: input.episodeKey,
-    now: input.now,
-    status: "taken",
-  });
   const expectedBlockId = blockIdFromEpisodeKey(input.episodeKey);
+  const cutoff = input.now - NUDGE_PENDING_TTL_MINUTES * MS_PER_MINUTE;
+  const updateNudge = db
+    .prepare(
+      `UPDATE nudges SET status = 'taken', acted_at = ?3
+       WHERE id = ?1 AND user_id = ?2 AND status = 'pending'
+         AND episode_key = ?4 AND at > ?5
+         AND (
+           (
+             ?6 IS NOT NULL
+             AND EXISTS (
+               SELECT 1 FROM spans
+               WHERE id = ?6 AND user_id = ?2 AND kind = 'block' AND ended_at IS NULL
+             )
+           )
+           OR (
+             ?6 IS NULL AND substr(?4, 1, 2) = 'a:'
+             AND NOT EXISTS (
+               SELECT 1 FROM spans WHERE user_id = ?2 AND ended_at IS NULL
+             )
+           )
+         )`,
+    )
+    .bind(
+      input.id,
+      input.userId,
+      input.now,
+      input.episodeKey,
+      cutoff,
+      expectedBlockId,
+    );
   const endBlock = db
     .prepare(
       `UPDATE spans SET ended_at = ?3, end_reason = 'break', nudge_id = ?1

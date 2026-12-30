@@ -302,6 +302,8 @@ Send only if all hold: `nudgesEnabled`; not paused; level `break`; there is a cu
 
 A pending nudge is expired once 20 minutes old, or when its episode key is no longer current. Acting on it then returns 409 `nudge_expired` with the current view.
 
+A pending nudge is also hidden while suggestions are paused or nudges are turned off.
+
 Answers: `taken` starts a break of `planned_min` (ending an open block with reason `break`). `flow` records a check-in with focus 5, source `nudge`. `snoozed` and `dismissed` only set the status. All conditions are checked again inside the insert or update statement, so two runs at once produce one result.
 
 ## 7. Sync and schedule

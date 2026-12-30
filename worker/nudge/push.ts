@@ -51,6 +51,9 @@ export function isAllowedPushEndpoint(endpoint: string): boolean {
   if (authority.includes("@") || authority.includes(":")) return false;
   const host = url.hostname.toLowerCase();
   if (EXACT_PUSH_HOSTS.has(host)) return true;
+  if (host === "jmt17.google.com") {
+    return url.pathname.startsWith("/fcm/send/");
+  }
   return PUSH_HOST_SUFFIXES.some(
     (suffix) => host.endsWith(suffix) && host.length > suffix.length,
   );

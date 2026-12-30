@@ -263,17 +263,23 @@ export function DayChart({
     xTicks.push(domainStartMin, domainEndMin);
   }
 
-  const bucketOffsets = chart.buckets.map((bucket) => bucket.offset);
-  const snapToBucket = (offset: number): number => {
+  const visibleBucketOffsets = chart.buckets
+    .filter(
+      (bucket) =>
+        bucket.offset >= domainStartMin && bucket.offset <= domainEndMin,
+    )
+    .map((bucket) => bucket.offset);
+  const snapToBucket = (offset: number): number | null => {
     if (chart.buckets.length === 0) {
       return Math.round(offset / 5) * 5;
     }
-    let nearest = chart.buckets[0]!.offset;
+    if (visibleBucketOffsets.length === 0) return null;
+    let nearest = visibleBucketOffsets[0]!;
     let distance = Math.abs(nearest - offset);
-    for (const bucket of chart.buckets) {
-      const next = Math.abs(bucket.offset - offset);
+    for (const candidate of visibleBucketOffsets) {
+      const next = Math.abs(candidate - offset);
       if (next < distance) {
-        nearest = bucket.offset;
+        nearest = candidate;
         distance = next;
       }
     }
@@ -303,7 +309,11 @@ export function DayChart({
     }
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    if (bucketOffsets.length === 0) {
+    if (visibleBucketOffsets.length === 0) {
+      if (chart.buckets.length > 0) {
+        setSelectedOffset(null);
+        return;
+      }
       const base = selectedOffset ?? domainStartMin;
       const next = Math.max(
         domainStartMin,
@@ -315,28 +325,43 @@ export function DayChart({
       setSelectedOffset(next);
       return;
     }
+    const goingRight = event.key === "ArrowRight";
     if (selectedOffset === null) {
       setSelectedOffset(
-        event.key === "ArrowRight"
-          ? bucketOffsets[0]!
-          : bucketOffsets[bucketOffsets.length - 1]!,
+        goingRight
+          ? visibleBucketOffsets[0]!
+          : visibleBucketOffsets[visibleBucketOffsets.length - 1]!,
       );
       return;
     }
-    let index = bucketOffsets.indexOf(selectedOffset);
+    let index = visibleBucketOffsets.indexOf(selectedOffset);
     if (index === -1) {
-      index = bucketOffsets.findIndex((offset) => offset > selectedOffset);
-      if (index === -1) index = bucketOffsets.length - 1;
+      if (goingRight) {
+        const next = visibleBucketOffsets.findIndex(
+          (offset) => offset > selectedOffset,
+        );
+        index = next === -1 ? visibleBucketOffsets.length - 1 : next;
+      } else {
+        let previous = -1;
+        for (let cursor = 0; cursor < visibleBucketOffsets.length; cursor += 1) {
+          if (visibleBucketOffsets[cursor]! < selectedOffset) {
+            previous = cursor;
+          } else {
+            break;
+          }
+        }
+        index = previous === -1 ? 0 : previous;
+      }
     } else {
       index = Math.max(
         0,
         Math.min(
-          bucketOffsets.length - 1,
-          index + (event.key === "ArrowRight" ? 1 : -1),
+          visibleBucketOffsets.length - 1,
+          index + (goingRight ? 1 : -1),
         ),
       );
     }
-    setSelectedOffset(bucketOffsets[index]!);
+    setSelectedOffset(visibleBucketOffsets[index]!);
   };
 
   const selectedBucket =
@@ -439,6 +464,16 @@ export function DayChart({
           onKeyDown={handleKeyDown}
           onBlur={() => setSelectedOffset(null)}
         >
+          <defs>
+            <clipPath id="hr-plot-clip">
+              <rect
+                x={left}
+                y={top}
+                width={plotWidth}
+                height={plotHeight}
+              />
+            </clipPath>
+          </defs>
           {yTicks.map((tick) => (
             <g key={`y-${tick}`}>
               <line
@@ -502,29 +537,31 @@ export function DayChart({
             </g>
           )}
 
-          {chart.segments.map((segment, index) => {
-            if (segment.length === 1) {
-              const point = segment[0]!;
+          <g clipPath="url(#hr-plot-clip)">
+            {chart.segments.map((segment, index) => {
+              if (segment.length === 1) {
+                const point = segment[0]!;
+                return (
+                  <circle
+                    key={`hr-dot-${index}`}
+                    cx={xFor(point.offset)}
+                    cy={yFor(point.hr as number)}
+                    r={2.5}
+                    className="chart-hr-dot"
+                  />
+                );
+              }
+              const path = segment
+                .map(
+                  (point, pointIndex) =>
+                    `${pointIndex === 0 ? "M" : "L"} ${xFor(point.offset)} ${yFor(point.hr as number)}`,
+                )
+                .join(" ");
               return (
-                <circle
-                  key={`hr-dot-${index}`}
-                  cx={xFor(point.offset)}
-                  cy={yFor(point.hr as number)}
-                  r={2.5}
-                  className="chart-hr-dot"
-                />
+                <path key={`hr-${index}`} d={path} className="chart-hr-line" />
               );
-            }
-            const path = segment
-              .map(
-                (point, pointIndex) =>
-                  `${pointIndex === 0 ? "M" : "L"} ${xFor(point.offset)} ${yFor(point.hr as number)}`,
-              )
-              .join(" ");
-            return (
-              <path key={`hr-${index}`} d={path} className="chart-hr-line" />
-            );
-          })}
+            })}
+          </g>
           {chart.segments.length === 0 && (
             <text
               x={left + plotWidth / 2}

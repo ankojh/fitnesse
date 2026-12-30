@@ -329,6 +329,8 @@ export async function evaluate(
 
   const pendingNudge =
     base.pendingNudge !== null &&
+    settings.nudgesEnabled &&
+    !(settings.pausedUntil !== null && settings.pausedUntil > now) &&
     episode !== null &&
     base.pendingNudge.episode_key === episode.key &&
     base.pendingNudge.at >

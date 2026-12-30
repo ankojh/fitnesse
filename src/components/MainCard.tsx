@@ -151,6 +151,7 @@ export function MainCard({
   const breakMin = need?.breakMin ?? 5;
   const suggestion =
     level !== null ? breakSuggestion(level, breakMin, walkSuggested) : null;
+  const nudgeShown = view.nudge !== null;
 
   let eyebrow = "";
   let headline = "Ready when you are";
@@ -200,7 +201,7 @@ export function MainCard({
         <button
           type="button"
           className={
-            level === "break" || level === "fading"
+            !nudgeShown && (level === "break" || level === "fading")
               ? "button button--primary"
               : "button button--ghost"
           }
@@ -249,7 +250,7 @@ export function MainCard({
         <button
           type="button"
           className={
-            level === "break" || level === "fading"
+            !nudgeShown && (level === "break" || level === "fading")
               ? "button button--primary"
               : "button button--ghost"
           }
@@ -315,7 +316,9 @@ export function MainCard({
         {levelForDisplay && <LevelBadge level={levelForDisplay} />}
       </div>
       {autoLabel && <p className="main-card__auto-label">{autoLabel}</p>}
-      {suggestion && <p className="main-card__suggestion">{suggestion}</p>}
+      {suggestion && !nudgeShown && (
+        <p className="main-card__suggestion">{suggestion}</p>
+      )}
       {showProgress && (
         <>
           <div
@@ -336,7 +339,7 @@ export function MainCard({
           </p>
         </>
       )}
-      {need && need.reasons.length > 0 && (
+      {need && need.reasons.length > 0 && !nudgeShown && (
         <ul className="reasons-list">
           {need.reasons.map((reason) => (
             <li key={reason.key}>{reason.text}</li>

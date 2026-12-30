@@ -351,7 +351,6 @@ export function NowPage({ me }: { me: Me }) {
 
   const blockCheckinActive =
     endedBlock !== null &&
-    serverNow - endedBlock.endedAt >= 0 &&
     serverNow - endedBlock.endedAt <
       CHECKIN_CONTEXT_MINUTES * MS_PER_MINUTE;
   const checkinKey = blockCheckinActive ? endedBlock!.id : "general";
