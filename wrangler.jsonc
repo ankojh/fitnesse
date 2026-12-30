@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "fitnesse",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-30",
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fitnesse",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
+  "vars": {
+    "APP_MODE": "live",
+    "APP_ORIGIN": "http://localhost:5173",
+    "VAPID_PUBLIC_KEY": "",
+    "PUSH_CONTACT": ""
+  }
+}

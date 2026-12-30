@@ -1,0 +1,64 @@
+import type {
+  ApiError as ApiErrorPayload,
+  Me,
+  Settings,
+} from "../../shared/types";
+
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly view?: ApiErrorPayload["view"];
+
+  constructor(status: number, payload: ApiErrorPayload) {
+    super(payload.message);
+    this.name = "ApiError";
+    this.code = payload.code;
+    this.status = status;
+    this.view = payload.view;
+  }
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, init);
+  if (!response.ok) {
+    let payload: ApiErrorPayload = {
+      code: "request_failed",
+      message: `Request failed (${response.status})`,
+    };
+    try {
+      const body = (await response.json()) as {
+        error?: Partial<ApiErrorPayload>;
+      };
+      if (body.error?.code && body.error.message) {
+        payload = {
+          code: body.error.code,
+          message: body.error.message,
+          ...(body.error.view ? { view: body.error.view } : {}),
+        };
+      }
+    } catch {
+      // Keep the fallback payload.
+    }
+    if (response.status === 401) {
+      unauthorizedHandler?.();
+    }
+    throw new ApiError(response.status, payload);
+  }
+  return (await response.json()) as T;
+}
+
+export const api = {
+  getMe: () => request<Me>("/api/me"),
+  patchSettings: (patch: Partial<Settings>) =>
+    request<Settings>("/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+};
