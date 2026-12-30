@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { DEFAULT_SETTINGS } from "../../shared/constants";
+import {
+  CHECKIN_CONTEXT_MINUTES,
+  DEFAULT_SETTINGS,
+  MS_PER_MINUTE,
+} from "../../shared/constants";
 import type { Level, Me, NowView } from "../../shared/types";
 import { api, ApiError } from "../lib/api";
-import { todayInTimeZone } from "../lib/dashboard";
+import {
+  headlineForLevel,
+  todayInTimeZone,
+} from "../lib/dashboard";
 import { CheckinControl } from "../components/CheckinControl";
 import { DayChart } from "../components/DayChart";
 import { FreshnessLine } from "../components/FreshnessLine";
@@ -12,15 +19,10 @@ import { ReadinessCard } from "../components/ReadinessCard";
 
 function useServerNow(
   viewNow: number | undefined,
+  dataUpdatedAt: number,
   ticking: boolean,
 ): number {
-  const offsetRef = useRef(0);
   const [deviceNow, setDeviceNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (viewNow === undefined) return;
-    offsetRef.current = viewNow - Date.now();
-    setDeviceNow(Date.now());
-  }, [viewNow]);
   useEffect(() => {
     const timer = window.setInterval(
       () => setDeviceNow(Date.now()),
@@ -28,7 +30,8 @@ function useServerNow(
     );
     return () => window.clearInterval(timer);
   }, [ticking]);
-  return viewNow === undefined ? Date.now() : deviceNow + offsetRef.current;
+  if (viewNow === undefined || dataUpdatedAt <= 0) return Date.now();
+  return deviceNow + (viewNow - dataUpdatedAt);
 }
 
 export function NowPage({ me }: { me: Me }) {
@@ -40,7 +43,7 @@ export function NowPage({ me }: { me: Me }) {
       typeof document === "undefined" ||
       document.visibilityState === "visible",
   );
-  const [date, setDate] = useState(() => todayInTimeZone(timeZone));
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
   const [targetMin, setTargetMin] = useState(
     () => settings.baseBlockMin,
   );
@@ -50,7 +53,10 @@ export function NowPage({ me }: { me: Me }) {
   const [pauseError, setPauseError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [endedBlockId, setEndedBlockId] = useState<string | null>(null);
+  const [endedBlock, setEndedBlock] = useState<{
+    id: string;
+    endedAt: number;
+  } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const previousBlockId = useRef<string | null>(null);
   const previousLevel = useRef<Level | null>(null);
@@ -86,6 +92,19 @@ export function NowPage({ me }: { me: Me }) {
     };
   }, [queryClient]);
 
+  const view = nowQuery.data;
+  const tickingClock =
+    view?.state === "on_break" ||
+    view?.episode?.ticking === true ||
+    endedBlock !== null;
+  const serverNow = useServerNow(
+    view?.now,
+    nowQuery.dataUpdatedAt,
+    tickingClock,
+  );
+  const today = todayInTimeZone(timeZone, view ? serverNow : Date.now());
+  const date = pickedDate ?? today;
+
   const dayQuery = useQuery({
     queryKey: ["day", date],
     queryFn: () => api.getDay(date),
@@ -93,12 +112,6 @@ export function NowPage({ me }: { me: Me }) {
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: false,
   });
-
-  const view = nowQuery.data;
-  const serverNow = useServerNow(
-    view?.now,
-    view?.state === "on_break" || view?.episode?.ticking === true,
-  );
 
   useEffect(() => {
     if (!view) return;
@@ -108,11 +121,13 @@ export function NowPage({ me }: { me: Me }) {
   useEffect(() => {
     const currentBlockId =
       view?.span?.kind === "block" ? view.span.id : null;
-    if (
-      previousBlockId.current !== null &&
-      previousBlockId.current !== currentBlockId
-    ) {
-      setEndedBlockId(previousBlockId.current);
+    const previous = previousBlockId.current;
+    if (previous !== null && previous !== currentBlockId) {
+      setEndedBlock((current) =>
+        current?.id === previous
+          ? current
+          : { id: previous, endedAt: view?.now ?? Date.now() },
+      );
     }
     previousBlockId.current = currentBlockId;
   }, [view?.span?.kind, view?.span?.id]);
@@ -121,7 +136,7 @@ export function NowPage({ me }: { me: Me }) {
     const level = view?.need?.level ?? null;
     if (!level) return;
     if (previousLevel.current && previousLevel.current !== level) {
-      setAnnouncement(`Break need is now ${level}.`);
+      setAnnouncement(headlineForLevel(level));
     }
     previousLevel.current = level;
   }, [view?.need?.level]);
@@ -141,12 +156,14 @@ export function NowPage({ me }: { me: Me }) {
   async function runViewAction(
     name: string,
     action: () => Promise<NowView>,
+    onSuccess?: (next: NowView) => void,
   ) {
     setBusyAction(name);
     setActionError(null);
     try {
       const next = await action();
       applyView(next);
+      onSuccess?.(next);
     } catch (error) {
       if (
         error instanceof ApiError &&
@@ -179,22 +196,29 @@ export function NowPage({ me }: { me: Me }) {
     if (!view) return;
     const expectedSpanId = view.span?.id ?? null;
     const oldSpan = view.span;
-    void runViewAction("startBreak", async () => {
-      const next = await api.startBreak(
-        undefined,
-        expectedSpanId,
-        view.episode?.key,
-      );
-      if (oldSpan?.kind === "block") setEndedBlockId(oldSpan.id);
-      return next;
-    });
+    void runViewAction(
+      "startBreak",
+      () => api.startBreak(undefined, expectedSpanId),
+      (next) => {
+        if (oldSpan?.kind === "block") {
+          setEndedBlock({ id: oldSpan.id, endedAt: next.now });
+        }
+      },
+    );
   }
 
   function handleStopSpan(id: string) {
     if (!view) return;
     const oldSpan = view.span;
-    if (oldSpan?.kind === "block") setEndedBlockId(oldSpan.id);
-    void runViewAction("stop", () => api.stopSpan(id));
+    void runViewAction(
+      "stop",
+      () => api.stopSpan(id),
+      (next) => {
+        if (oldSpan?.kind === "block") {
+          setEndedBlock({ id: oldSpan.id, endedAt: next.now });
+        }
+      },
+    );
   }
 
   async function handlePause(until: number | null) {
@@ -267,6 +291,17 @@ export function NowPage({ me }: { me: Me }) {
     );
   }
 
+  const blockCheckinActive =
+    endedBlock !== null &&
+    serverNow - endedBlock.endedAt >= 0 &&
+    serverNow - endedBlock.endedAt <
+      CHECKIN_CONTEXT_MINUTES * MS_PER_MINUTE;
+  const checkinKey = blockCheckinActive ? endedBlock!.id : "general";
+  const checkinHeading = blockCheckinActive
+    ? "How was that block?"
+    : "How's your focus?";
+  const checkinSpanId = blockCheckinActive ? endedBlock!.id : undefined;
+
   return (
     <section className="now-page" aria-labelledby="now-page-title">
       <h1 id="now-page-title" className="sr-only">
@@ -281,55 +316,48 @@ export function NowPage({ me }: { me: Me }) {
         </p>
       )}
       <div className="now-grid">
-        <div className="now-main">
-          <MainCard
-            view={view}
-            settings={settings}
-            serverNow={serverNow}
-            targetMin={targetMin}
-            onTargetMinChange={setTargetMin}
-            busyAction={busyAction}
-            actionError={null}
-            pauseBusy={pauseBusy}
-            pauseError={pauseError}
-            onStartBlock={handleStartBlock}
-            onStartBreak={handleStartBreak}
-            onStopSpan={handleStopSpan}
-            onPause={(until) => {
-              void handlePause(until);
-            }}
-            freshness={
-              <FreshnessLine
-                view={view}
-                me={me}
-                serverNow={serverNow}
-                syncing={syncing}
-                syncError={syncError}
-                onSyncNow={() => {
-                  void handleSyncNow();
-                }}
-              />
-            }
-          />
-          {endedBlockId && (
-            <CheckinControl
-              heading="How was that block?"
-              spanId={endedBlockId}
-              onSaved={() => {
-                setEndedBlockId(null);
-                handleCheckinSaved();
+        <MainCard
+          view={view}
+          settings={settings}
+          serverNow={serverNow}
+          targetMin={targetMin}
+          onTargetMinChange={setTargetMin}
+          busyAction={busyAction}
+          actionError={null}
+          pauseBusy={pauseBusy}
+          pauseError={pauseError}
+          onStartBlock={handleStartBlock}
+          onStartBreak={handleStartBreak}
+          onStopSpan={handleStopSpan}
+          onPause={(until) => {
+            void handlePause(until);
+          }}
+          freshness={
+            <FreshnessLine
+              view={view}
+              me={me}
+              serverNow={serverNow}
+              syncing={syncing}
+              syncError={syncError}
+              onSyncNow={() => {
+                void handleSyncNow();
               }}
             />
-          )}
-        </div>
+          }
+        />
         <aside className="now-side">
-          <CheckinControl onSaved={handleCheckinSaved} />
+          <CheckinControl
+            key={checkinKey}
+            heading={checkinHeading}
+            spanId={checkinSpanId}
+            onSaved={handleCheckinSaved}
+          />
           <ReadinessCard readiness={view.readiness} />
         </aside>
-        <div className="now-wide">
+        <div className="now-chart">
           <DayChart
             date={date}
-            onDateChange={setDate}
+            onDateChange={setPickedDate}
             timeZone={timeZone}
             day={dayQuery.data}
             isLoading={dayQuery.isLoading}

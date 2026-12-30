@@ -4,7 +4,7 @@ import {
 } from "../../shared/constants";
 import type { Settings } from "../../shared/types";
 import {
-  formatClock,
+  formatClockDay,
   nextShiftStartAfter,
 } from "../lib/dashboard";
 
@@ -28,7 +28,8 @@ export function PauseControl({
     return (
       <div className="pause-control">
         <p className="pause-control__status">
-          Suggestions paused until {formatClock(pausedUntil, timeZone)}.
+          Suggestions paused until{" "}
+          {formatClockDay(pausedUntil, timeZone, serverNow)}.
         </p>
         <button
           type="button"
@@ -68,7 +69,7 @@ export function PauseControl({
           >
             Until next shift
             {nextShift !== null
-              ? ` (${formatClock(nextShift, timeZone)})`
+              ? ` (${formatClockDay(nextShift, timeZone, serverNow)})`
               : ""}
           </button>
         </div>

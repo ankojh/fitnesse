@@ -8,6 +8,7 @@ import type { Level, NowView, Settings } from "../../shared/types";
 import {
   formatClock,
   formatRemainingText,
+  headlineForLevel,
   tickingElapsedMin,
 } from "../lib/dashboard";
 import { PauseControl } from "./PauseControl";
@@ -105,7 +106,7 @@ function breakSuggestion(
       : `${breakMin} minute ${word}`;
   return level === "fading"
     ? `Finish your thought. A ${length} would be well timed soon.`
-    : `A ${length} would be well timed soon.`;
+    : `A ${length} would be well timed now.`;
 }
 
 export function MainCard({
@@ -190,12 +191,7 @@ export function MainCard({
     );
   } else if (state === "working" && span && episode) {
     eyebrow = `Focus block · started ${formatClock(span.startedAt, timeZone)}`;
-    headline =
-      level === "break"
-        ? "Probably a good time for a break"
-        : level === "fading"
-          ? "A break is coming up"
-          : "Good to keep going";
+    headline = level ? headlineForLevel(level) : "Good to keep going";
     elapsed = tickingElapsedMin(episode, serverNow);
     target = episode.targetMin;
     showProgress = true;
@@ -232,12 +228,7 @@ export function MainCard({
   } else if (episode?.kind === "auto") {
     autoLabel = `Little movement since ${formatClock(episode.startedAt, timeZone)}, as of ${formatClock(episode.asOf, timeZone)}`;
     eyebrow = "Little movement";
-    headline =
-      level === "break"
-        ? "Probably a good time for a break"
-        : level === "fading"
-          ? "A break is coming up"
-          : "Good to keep going";
+    headline = level ? headlineForLevel(level) : "Good to keep going";
     elapsed = episode.elapsedMin;
     target = episode.targetMin;
     showProgress = true;
@@ -318,7 +309,9 @@ export function MainCard({
     <section className="card main-card" aria-labelledby="main-card-title">
       <p className="main-card__eyebrow">{eyebrow}</p>
       <div className="main-card__headline-row">
-        <h1 id="main-card-title">{headline}</h1>
+        <h2 id="main-card-title" className="main-card__headline">
+          {headline}
+        </h2>
         {levelForDisplay && <LevelBadge level={levelForDisplay} />}
       </div>
       {autoLabel && <p className="main-card__auto-label">{autoLabel}</p>}

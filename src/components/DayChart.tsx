@@ -7,6 +7,7 @@ import {
   type PointerEvent,
 } from "react";
 import {
+  CHART_BUCKET_MINUTES,
   MS_PER_HOUR,
   MS_PER_MINUTE,
 } from "../../shared/constants";
@@ -56,7 +57,7 @@ export function DayChart({
   serverNow,
 }: {
   date: string;
-  onDateChange: (date: string) => void;
+  onDateChange: (date: string | null) => void;
   timeZone: string;
   day: DayView | undefined;
   isLoading: boolean;
@@ -67,6 +68,7 @@ export function DayChart({
   const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   const [showTable, setShowTable] = useState(false);
+  const [wholeDay, setWholeDay] = useState(false);
   const [selectedOffset, setSelectedOffset] = useState<number | null>(null);
   const hasDay = Boolean(day);
 
@@ -84,6 +86,7 @@ export function DayChart({
 
   useEffect(() => {
     setSelectedOffset(null);
+    setWholeDay(false);
   }, [date]);
 
   const chart = useMemo(
@@ -113,7 +116,7 @@ export function DayChart({
             <button
               type="button"
               className="button button--ghost button--small"
-              onClick={() => onDateChange(today)}
+              onClick={() => onDateChange(null)}
             >
               Today
             </button>
@@ -121,7 +124,10 @@ export function DayChart({
               type="button"
               className="button button--ghost button--small"
               aria-label="Next day"
-              onClick={() => onDateChange(addDays(date, 1))}
+              disabled={date >= today}
+              onClick={() => {
+                if (date < today) onDateChange(addDays(date, 1));
+              }}
             >
               Next
             </button>
@@ -155,28 +161,29 @@ export function DayChart({
   const defaultEnd = day.shift
     ? Math.min(dayEnd, day.shift.end + MS_PER_HOUR)
     : dayEnd;
-  const dataTimes: number[] = [];
-  for (const bucket of chart.buckets) {
-    dataTimes.push(dayStart + bucket.offset * MS_PER_MINUTE);
-  }
-  for (const span of day.spans) {
-    dataTimes.push(span.start);
-    if (span.end !== null) dataTimes.push(span.end);
-  }
-  for (const checkin of day.checkins) dataTimes.push(checkin.at);
-  let domainStart = defaultStart;
-  let domainEnd = defaultEnd;
-  if (dataTimes.length > 0) {
-    const minData = Math.min(...dataTimes);
-    const maxData = Math.max(...dataTimes);
-    if (minData < defaultStart || maxData > defaultEnd) {
-      domainStart = Math.max(dayStart, minData);
-      domainEnd = Math.min(dayEnd, maxData);
-      if (domainEnd <= domainStart) {
-        domainStart = dayStart;
-        domainEnd = dayEnd;
-      }
+  const wholeDayActive = wholeDay || !day.shift;
+  let domainStart = dayStart;
+  let domainEnd = dayEnd;
+  if (!wholeDayActive) {
+    const widenTimes: number[] = [];
+    for (const span of day.spans) {
+      widenTimes.push(span.start);
+      if (span.end !== null) widenTimes.push(span.end);
+      else if (isToday) widenTimes.push(serverNow);
     }
+    for (const checkin of day.checkins) widenTimes.push(checkin.at);
+    if (isToday) widenTimes.push(serverNow);
+    domainStart = defaultStart;
+    domainEnd = defaultEnd;
+    for (const time of widenTimes) {
+      const clamped = Math.max(dayStart, Math.min(dayEnd, time));
+      domainStart = Math.min(domainStart, clamped);
+      domainEnd = Math.max(domainEnd, clamped);
+    }
+  }
+  if (domainEnd <= domainStart) {
+    domainStart = dayStart;
+    domainEnd = dayEnd;
   }
   const domainStartMin = (domainStart - dayStart) / MS_PER_MINUTE;
   const domainEndMin = Math.max(
@@ -186,7 +193,13 @@ export function DayChart({
 
   const yValues: number[] = [];
   for (const bucket of chart.buckets) {
-    if (bucket.hr !== null) yValues.push(bucket.hr);
+    if (
+      bucket.hr !== null &&
+      bucket.offset + CHART_BUCKET_MINUTES > domainStartMin &&
+      bucket.offset < domainEndMin
+    ) {
+      yValues.push(bucket.hr);
+    }
   }
   if (day.seated) {
     yValues.push(day.seated.low, day.seated.high);
@@ -378,7 +391,7 @@ export function DayChart({
           <button
             type="button"
             className="button button--ghost button--small"
-            onClick={() => onDateChange(today)}
+            onClick={() => onDateChange(null)}
           >
             Today
           </button>
@@ -386,7 +399,10 @@ export function DayChart({
             type="button"
             className="button button--ghost button--small"
             aria-label="Next day"
-            onClick={() => onDateChange(addDays(date, 1))}
+            disabled={date >= today}
+            onClick={() => {
+              if (date < today) onDateChange(addDays(date, 1));
+            }}
           >
             Next
           </button>
@@ -711,6 +727,19 @@ export function DayChart({
         </span>
       </div>
       <div className="chart-table-control">
+        <button
+          type="button"
+          className={
+            wholeDayActive
+              ? "button button--primary button--small"
+              : "button button--ghost button--small"
+          }
+          aria-pressed={wholeDayActive}
+          disabled={!day.shift}
+          onClick={() => setWholeDay((value) => !value)}
+        >
+          Whole day
+        </button>
         <button
           type="button"
           className="button button--ghost button--small"

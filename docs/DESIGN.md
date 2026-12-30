@@ -298,7 +298,7 @@ At 35 minutes p is 0.20, and with `body` at its maximum 0.27. With these values 
 
 ### 6.6 Nudge policy
 
-Send only if all hold: `nudgesEnabled`; not paused; level `break`; `state` is `working`; fewer than `maxNudgesPerDay` in 24 hours; fewer than 2 for this episode key; 20 minutes since the last nudge of any kind; no `flow` for this key in the last 25 minutes. A `snoozed` nudge replaces the 20-minute rule: allowed again 10 minutes after `acted_at`.
+Send only if all hold: `nudgesEnabled`; not paused; level `break`; there is a current episode, block or auto (`state` is `idle` during an auto episode, so do not test `state`); fewer than `maxNudgesPerDay` in 24 hours; fewer than 2 for this episode key; 20 minutes since the last nudge of any kind; no `flow` for this key in the last 25 minutes. A `snoozed` nudge replaces the 20-minute rule: allowed again 10 minutes after `acted_at`.
 
 A pending nudge is expired once 20 minutes old, or when its episode key is no longer current. Acting on it then returns 409 `nudge_expired` with the current view.
 

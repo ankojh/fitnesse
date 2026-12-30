@@ -5,7 +5,7 @@ import {
   MS_PER_MINUTE,
   PAUSE_UNTIL_NEXT_SHIFT_MIN_HOURS,
 } from "../../shared/constants";
-import type { Settings } from "../../shared/types";
+import type { Level, Settings } from "../../shared/types";
 import { addDays, localDate, shiftForDate } from "../../worker/lib/time";
 
 export const SYNC_HINT =
@@ -144,6 +144,28 @@ export function formatClock(ms: number, timeZone: string): string {
     minute: "2-digit",
     hourCycle: "h23",
   }).format(new Date(ms));
+}
+
+export function formatClockDay(
+  ms: number,
+  timeZone: string,
+  todayMs: number,
+): string {
+  const clock = formatClock(ms, timeZone);
+  if (localDate(ms, timeZone) === localDate(todayMs, timeZone)) {
+    return clock;
+  }
+  const weekday = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    weekday: "short",
+  }).format(new Date(ms));
+  return `${weekday} ${clock}`;
+}
+
+export function headlineForLevel(level: Level): string {
+  if (level === "break") return "Probably a good time for a break";
+  if (level === "fading") return "A break is coming up";
+  return "Good to keep going";
 }
 
 export function formatDurationText(minutes: number): string {
