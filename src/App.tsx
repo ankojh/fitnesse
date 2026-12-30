@@ -10,12 +10,12 @@ import {
 import type { Me } from "../shared/types";
 import { api } from "./lib/api";
 import {
-  HomePage,
   PatternsPage,
   PrivacyPage,
-  SettingsPage,
   SignedOutPage,
 } from "./pages";
+import { NowPage } from "./pages/NowPage";
+import { SettingsPage } from "./pages/SettingsPage";
 
 function SignOutButton() {
   const queryClient = useQueryClient();
@@ -94,6 +94,8 @@ function Shell() {
         queryClient.setQueryData<Me>(["me"], (old) =>
           old ? { ...old, settings } : old,
         );
+        void queryClient.invalidateQueries({ queryKey: ["now"] });
+        void queryClient.invalidateQueries({ queryKey: ["day"] });
       })
       .catch(() => {
         sentTimeZone.current = false;
@@ -120,6 +122,7 @@ function Shell() {
         .then(() => {
           void queryClient.invalidateQueries({ queryKey: ["sync"] });
           void queryClient.invalidateQueries({ queryKey: ["now"] });
+          void queryClient.invalidateQueries({ queryKey: ["day"] });
         })
         .catch(() => {
           // The next tick or manual sync will try again.
@@ -177,7 +180,7 @@ function Shell() {
           <SignedOutPage me={me} />
         ) : (
           <Routes>
-            <Route path="/" element={<HomePage me={me} />} />
+            <Route path="/" element={<NowPage me={me} />} />
             <Route path="/patterns" element={<PatternsPage />} />
             <Route path="/settings" element={<SettingsPage me={me} />} />
             <Route path="/privacy" element={<PrivacyPage />} />

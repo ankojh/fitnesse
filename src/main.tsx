@@ -5,6 +5,7 @@ import { App } from "./App";
 import { setUnauthorizedHandler } from "./lib/api";
 import "./styles/tokens.css";
 import "./styles/app.css";
+import "./styles/now.css";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false } },

@@ -1,5 +1,6 @@
 import type {
   ApiError as ApiErrorPayload,
+  DayView,
   Me,
   NowView,
   Settings,
@@ -76,4 +77,47 @@ export const api = {
   syncNow: () => request<SyncSummary>("/api/sync", jsonPost()),
   repairSync: () => request<SyncSummary>("/api/sync/repair", jsonPost()),
   demoTick: () => request<NowView>("/api/demo/tick", jsonPost()),
+  getNow: () => request<NowView>("/api/now"),
+  getDay: (date: string) =>
+    request<DayView>(`/api/day?date=${encodeURIComponent(date)}`),
+  startBlock: (targetMin: number | undefined, expectedSpanId: string | null) =>
+    request<NowView>(
+      "/api/blocks/start",
+      jsonPost({
+        ...(targetMin !== undefined ? { targetMin } : {}),
+        expectedSpanId,
+      }),
+    ),
+  startBreak: (
+    plannedMin: number | undefined,
+    expectedSpanId: string | null,
+    expectedEpisode?: string,
+  ) =>
+    request<NowView>(
+      "/api/breaks/start",
+      jsonPost({
+        ...(plannedMin !== undefined ? { plannedMin } : {}),
+        expectedSpanId,
+        ...(expectedEpisode !== undefined ? { expectedEpisode } : {}),
+      }),
+    ),
+  stopSpan: (id: string) =>
+    request<NowView>(
+      `/api/spans/${encodeURIComponent(id)}/stop`,
+      jsonPost(),
+    ),
+  postCheckin: (input: {
+    id: string;
+    focus: number;
+    spanId?: string;
+  }) => request<{ id: string }>("/api/checkins", jsonPost(input)),
+  deleteCheckin: (id: string) =>
+    request<{ ok: true }>(
+      `/api/checkins/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    ),
 };

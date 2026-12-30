@@ -1,0 +1,346 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { DEFAULT_SETTINGS } from "../../shared/constants";
+import type { Level, Me, NowView } from "../../shared/types";
+import { api, ApiError } from "../lib/api";
+import { todayInTimeZone } from "../lib/dashboard";
+import { CheckinControl } from "../components/CheckinControl";
+import { DayChart } from "../components/DayChart";
+import { FreshnessLine } from "../components/FreshnessLine";
+import { MainCard } from "../components/MainCard";
+import { ReadinessCard } from "../components/ReadinessCard";
+
+function useServerNow(
+  viewNow: number | undefined,
+  ticking: boolean,
+): number {
+  const offsetRef = useRef(0);
+  const [deviceNow, setDeviceNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (viewNow === undefined) return;
+    offsetRef.current = viewNow - Date.now();
+    setDeviceNow(Date.now());
+  }, [viewNow]);
+  useEffect(() => {
+    const timer = window.setInterval(
+      () => setDeviceNow(Date.now()),
+      ticking ? 1000 : 30000,
+    );
+    return () => window.clearInterval(timer);
+  }, [ticking]);
+  return viewNow === undefined ? Date.now() : deviceNow + offsetRef.current;
+}
+
+export function NowPage({ me }: { me: Me }) {
+  const queryClient = useQueryClient();
+  const settings = me.settings ?? DEFAULT_SETTINGS;
+  const timeZone = settings.timeZone ?? "UTC";
+  const [visible, setVisible] = useState(
+    () =>
+      typeof document === "undefined" ||
+      document.visibilityState === "visible",
+  );
+  const [date, setDate] = useState(() => todayInTimeZone(timeZone));
+  const [targetMin, setTargetMin] = useState(
+    () => settings.baseBlockMin,
+  );
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [pauseBusy, setPauseBusy] = useState(false);
+  const [pauseError, setPauseError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [endedBlockId, setEndedBlockId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const previousBlockId = useRef<string | null>(null);
+  const previousLevel = useRef<Level | null>(null);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      setVisible(document.visibilityState === "visible");
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
+  const nowQuery = useQuery({
+    queryKey: ["now"],
+    queryFn: api.getNow,
+    refetchInterval: visible ? 60_000 : 300_000,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: false,
+  });
+
+  useEffect(() => {
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: ["now"] });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [queryClient]);
+
+  const dayQuery = useQuery({
+    queryKey: ["day", date],
+    queryFn: () => api.getDay(date),
+    refetchInterval: 300_000,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: false,
+  });
+
+  const view = nowQuery.data;
+  const serverNow = useServerNow(
+    view?.now,
+    view?.state === "on_break" || view?.episode?.ticking === true,
+  );
+
+  useEffect(() => {
+    if (!view) return;
+    if (view.state === "idle") setTargetMin(view.nextTargetMin);
+  }, [view?.state, view?.nextTargetMin]);
+
+  useEffect(() => {
+    const currentBlockId =
+      view?.span?.kind === "block" ? view.span.id : null;
+    if (
+      previousBlockId.current !== null &&
+      previousBlockId.current !== currentBlockId
+    ) {
+      setEndedBlockId(previousBlockId.current);
+    }
+    previousBlockId.current = currentBlockId;
+  }, [view?.span?.kind, view?.span?.id]);
+
+  useEffect(() => {
+    const level = view?.need?.level ?? null;
+    if (!level) return;
+    if (previousLevel.current && previousLevel.current !== level) {
+      setAnnouncement(`Break need is now ${level}.`);
+    }
+    previousLevel.current = level;
+  }, [view?.need?.level]);
+
+  const applyView = useCallback(
+    (next: NowView) => {
+      queryClient.setQueryData<NowView>(["now"], next);
+      void queryClient.invalidateQueries({ queryKey: ["day"] });
+    },
+    [queryClient],
+  );
+
+  const handleCheckinSaved = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["day"] });
+  }, [queryClient]);
+
+  async function runViewAction(
+    name: string,
+    action: () => Promise<NowView>,
+  ) {
+    setBusyAction(name);
+    setActionError(null);
+    try {
+      const next = await action();
+      applyView(next);
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.code === "state_changed" &&
+        error.view
+      ) {
+        applyView(error.view);
+        setActionError("This changed on another device");
+      } else {
+        setActionError(
+          error instanceof ApiError
+            ? error.message
+            : "Couldn't do that. Check your connection and try again.",
+        );
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  function handleStartBlock(target: number) {
+    if (!view) return;
+    const expectedSpanId = view.span?.id ?? null;
+    void runViewAction("startBlock", () =>
+      api.startBlock(target, expectedSpanId),
+    );
+  }
+
+  function handleStartBreak() {
+    if (!view) return;
+    const expectedSpanId = view.span?.id ?? null;
+    const oldSpan = view.span;
+    void runViewAction("startBreak", async () => {
+      const next = await api.startBreak(
+        undefined,
+        expectedSpanId,
+        view.episode?.key,
+      );
+      if (oldSpan?.kind === "block") setEndedBlockId(oldSpan.id);
+      return next;
+    });
+  }
+
+  function handleStopSpan(id: string) {
+    if (!view) return;
+    const oldSpan = view.span;
+    if (oldSpan?.kind === "block") setEndedBlockId(oldSpan.id);
+    void runViewAction("stop", () => api.stopSpan(id));
+  }
+
+  async function handlePause(until: number | null) {
+    setPauseBusy(true);
+    setPauseError(null);
+    try {
+      const next = await api.patchSettings({ pausedUntil: until });
+      queryClient.setQueryData<Me>(["me"], (old) =>
+        old ? { ...old, settings: next } : old,
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["now"] }),
+        queryClient.invalidateQueries({ queryKey: ["day"] }),
+      ]);
+    } catch (error) {
+      setPauseError(
+        error instanceof ApiError
+          ? error.message
+          : "Couldn't pause suggestions. Try again.",
+      );
+    } finally {
+      setPauseBusy(false);
+    }
+  }
+
+  async function handleSyncNow() {
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      await api.syncNow();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["now"] }),
+        queryClient.invalidateQueries({ queryKey: ["sync"] }),
+        queryClient.invalidateQueries({ queryKey: ["day"] }),
+      ]);
+    } catch (error) {
+      setSyncError(
+        error instanceof ApiError
+          ? error.message
+          : "Couldn't sync. Try again.",
+      );
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  if (!view) {
+    return (
+      <section className="now-page">
+        {nowQuery.isError ? (
+          <div role="alert">
+            <p>
+              Couldn&apos;t load your current state. Check your connection
+              and try again.
+            </p>
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={() => {
+                void nowQuery.refetch();
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <p className="placeholder">Loading…</p>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section className="now-page" aria-labelledby="now-page-title">
+      <h1 id="now-page-title" className="sr-only">
+        Now
+      </h1>
+      <div className="sr-only" aria-live="polite">
+        {announcement}
+      </div>
+      {(nowQuery.isError || actionError) && (
+        <p className="notice now-refresh-error" role="status">
+          {actionError ?? "Couldn't refresh. Showing the last data."}
+        </p>
+      )}
+      <div className="now-grid">
+        <div className="now-main">
+          <MainCard
+            view={view}
+            settings={settings}
+            serverNow={serverNow}
+            targetMin={targetMin}
+            onTargetMinChange={setTargetMin}
+            busyAction={busyAction}
+            actionError={null}
+            pauseBusy={pauseBusy}
+            pauseError={pauseError}
+            onStartBlock={handleStartBlock}
+            onStartBreak={handleStartBreak}
+            onStopSpan={handleStopSpan}
+            onPause={(until) => {
+              void handlePause(until);
+            }}
+            freshness={
+              <FreshnessLine
+                view={view}
+                me={me}
+                serverNow={serverNow}
+                syncing={syncing}
+                syncError={syncError}
+                onSyncNow={() => {
+                  void handleSyncNow();
+                }}
+              />
+            }
+          />
+          {endedBlockId && (
+            <CheckinControl
+              heading="How was that block?"
+              spanId={endedBlockId}
+              onSaved={() => {
+                setEndedBlockId(null);
+                handleCheckinSaved();
+              }}
+            />
+          )}
+        </div>
+        <aside className="now-side">
+          <CheckinControl onSaved={handleCheckinSaved} />
+          <ReadinessCard readiness={view.readiness} />
+        </aside>
+        <div className="now-wide">
+          <DayChart
+            date={date}
+            onDateChange={setDate}
+            timeZone={timeZone}
+            day={dayQuery.data}
+            isLoading={dayQuery.isLoading}
+            isError={dayQuery.isError}
+            onRetry={() => {
+              void dayQuery.refetch();
+            }}
+            serverNow={serverNow}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}

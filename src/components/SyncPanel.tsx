@@ -2,9 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Me, SyncSummary } from "../../shared/types";
 import { api, ApiError } from "../lib/api";
-
-const SYNC_HINT =
-  "Data arrives after your band syncs with your phone. To speed it up, open Google Health near your band, then press Sync now.";
+import { SYNC_HINT } from "../lib/dashboard";
 
 function formatAge(timestamp: number | null, now: number): string {
   if (timestamp === null) return "no data yet";

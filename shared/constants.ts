@@ -134,6 +134,12 @@ export const CHECKIN_CONTEXT_MINUTES = 10;
 export const CHECKIN_UNDO_MINUTES = 2;
 export const LIVE_MAX_AGE_MINUTES = 3;
 
+// Dashboard pause and chart
+export const PAUSE_SHORT_HOURS = 1;
+export const PAUSE_UNTIL_NEXT_SHIFT_MIN_HOURS = 8;
+export const CHART_BUCKET_MINUTES = 5;
+export const CHART_GAP_MINUTES = 10;
+
 // Design 6.6 Nudge policy
 export const NUDGE_MAX_PER_EPISODE = 2;
 export const NUDGE_MIN_GAP_MINUTES = 20;
