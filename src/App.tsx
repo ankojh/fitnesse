@@ -47,10 +47,39 @@ function SignOutButton() {
   );
 }
 
+function Header({ me }: { me: Me | null }) {
+  const signedOut = me?.mode === "live" && !me.user;
+  return (
+    <header className="app-header">
+      <div className="app-header__inner">
+        <span className="brand">Fitnesse</span>
+        {me?.mode === "demo" && (
+          <span className="demo-label">Demo data</span>
+        )}
+        {me && !signedOut && (
+          <nav className="app-nav" aria-label="Main">
+            <NavLink to="/" end>
+              Now
+            </NavLink>
+            <NavLink to="/patterns">Patterns</NavLink>
+            <NavLink to="/settings">Settings</NavLink>
+            <NavLink to="/privacy">Privacy</NavLink>
+          </nav>
+        )}
+        {me?.mode === "live" && me.user && <SignOutButton />}
+      </div>
+    </header>
+  );
+}
+
 function Shell() {
   const queryClient = useQueryClient();
   const location = useLocation();
-  const { data: me } = useQuery({ queryKey: ["me"], queryFn: api.getMe });
+  const {
+    data: me,
+    isError,
+    refetch,
+  } = useQuery({ queryKey: ["me"], queryFn: api.getMe });
   const sentTimeZone = useRef(false);
   const previousEmail = useRef<string | null | undefined>(undefined);
 
@@ -83,47 +112,52 @@ function Shell() {
     previousEmail.current = email;
   }, [me, queryClient]);
 
+  const onPrivacy = location.pathname === "/privacy";
+
+  if (onPrivacy) {
+    return (
+      <>
+        <Header me={me ?? null} />
+        <main className="app-main">
+          <PrivacyPage />
+        </main>
+      </>
+    );
+  }
+
   if (!me) {
     return (
       <>
-        <header className="app-header">
-          <div className="app-header__inner">
-            <span className="brand">Fitnesse</span>
-          </div>
-        </header>
+        <Header me={null} />
         <main className="app-main">
-          <p className="placeholder">Loading…</p>
+          {isError ? (
+            <div role="alert">
+              <p>Couldn&apos;t load Fitnesse. Check your connection and try again.</p>
+              <button
+                type="button"
+                className="button button--primary"
+                onClick={() => {
+                  void refetch();
+                }}
+              >
+                Try again
+              </button>
+            </div>
+          ) : (
+            <p className="placeholder">Loading…</p>
+          )}
         </main>
       </>
     );
   }
 
   const signedOut = me.mode === "live" && !me.user;
-  const onPrivacy = location.pathname === "/privacy";
 
   return (
     <>
-      <header className="app-header">
-        <div className="app-header__inner">
-          <span className="brand">Fitnesse</span>
-          {me.mode === "demo" && (
-            <span className="demo-label">Demo data</span>
-          )}
-          {!signedOut && (
-            <nav className="app-nav" aria-label="Main">
-              <NavLink to="/" end>
-                Now
-              </NavLink>
-              <NavLink to="/patterns">Patterns</NavLink>
-              <NavLink to="/settings">Settings</NavLink>
-              <NavLink to="/privacy">Privacy</NavLink>
-            </nav>
-          )}
-          {me.mode === "live" && me.user && <SignOutButton />}
-        </div>
-      </header>
+      <Header me={me} />
       <main className="app-main">
-        {signedOut && !onPrivacy ? (
+        {signedOut ? (
           <SignedOutPage me={me} />
         ) : (
           <Routes>

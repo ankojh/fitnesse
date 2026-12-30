@@ -4,7 +4,7 @@ import type { AppEnv } from "../context";
 
 export function htmlResponse(status: number, text: string): Response {
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fitnesse</title></head><body><main><p>${text}</p></main></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fitnesse</title></head><body><main><p>${text}</p><p><a href="/">Back to Fitnesse</a></p></main></body></html>`,
     {
       status,
       headers: { "Content-Type": "text/html; charset=utf-8" },

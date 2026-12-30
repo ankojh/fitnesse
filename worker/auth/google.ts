@@ -109,20 +109,14 @@ async function timedFetch(
   url: string,
   init: RequestInit,
 ): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    GOOGLE_REQUEST_TIMEOUT_MS,
-  );
+  const signal = AbortSignal.timeout(GOOGLE_REQUEST_TIMEOUT_MS);
   try {
-    return await fetchImpl(url, { ...init, signal: controller.signal });
+    return await fetchImpl(url, { ...init, signal });
   } catch (error) {
-    if (controller.signal.aborted) {
+    if (signal.aborted) {
       throw new GoogleOAuthError("timeout", "Google request timed out");
     }
     throw error;
-  } finally {
-    clearTimeout(timer);
   }
 }
 

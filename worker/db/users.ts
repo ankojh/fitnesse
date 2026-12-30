@@ -25,7 +25,7 @@ export async function ensureUser(
   const statements = [
     db
       .prepare(
-        "INSERT INTO users (id, email, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO NOTHING",
+        "INSERT INTO users (id, email, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET email = excluded.email WHERE excluded.email IS NOT NULL AND excluded.id <> 'demo'",
       )
       .bind(id, email, now),
     db

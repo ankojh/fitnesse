@@ -41,7 +41,7 @@ connectRoutes.get("/api/connect/start", async (c) => {
   const user = c.get("user");
   const sessionHash = c.get("sessionHash");
   if (!user || !sessionHash) {
-    return errorResponse(401, "unauthenticated", "Authentication required");
+    return redirectResponse("/");
   }
   const config = authConfig(c.env);
   if (!config) {
@@ -78,7 +78,7 @@ connectRoutes.get("/api/connect/callback", async (c) => {
   const user = c.get("user");
   const sessionHash = c.get("sessionHash");
   if (!user || !sessionHash) {
-    return errorResponse(401, "unauthenticated", "Authentication required");
+    return redirectResponse("/");
   }
 
   const config = authConfig(c.env);

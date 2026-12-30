@@ -21,6 +21,8 @@ const PUBLIC_LIVE_ROUTES = new Set([
   "/api/me",
   "/api/auth/google/start",
   "/api/auth/google/callback",
+  "/api/connect/start",
+  "/api/connect/callback",
 ]);
 
 const OAUTH_CALLBACK_PATHS = new Set([
@@ -104,12 +106,11 @@ export function createApp(
       }
       c.set("user", { id: DEMO_USER_ID, email: null });
     } else {
-      let session: ResolvedSession | null = null;
-      try {
-        session = await resolveSession(c.env.DB, c.req.raw, c.env);
-      } catch {
-        session = null;
-      }
+      const session: ResolvedSession | null = await resolveSession(
+        c.env.DB,
+        c.req.raw,
+        c.env,
+      );
       if (session) {
         c.set("user", { id: session.userId, email: session.email });
         c.set("sessionHash", session.sessionHash);

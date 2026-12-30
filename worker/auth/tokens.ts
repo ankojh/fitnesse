@@ -61,6 +61,11 @@ export async function getAccessToken(
         config.tokenKey,
       );
     } catch {
+      await markNeedsReauth(env.DB, {
+        userId,
+        rev: connection.rev,
+        now,
+      });
       throw new ReauthNeeded();
     }
   }
@@ -73,6 +78,11 @@ export async function getAccessToken(
       config.tokenKey,
     );
   } catch {
+    await markNeedsReauth(env.DB, {
+      userId,
+      rev: connection.rev,
+      now,
+    });
     throw new ReauthNeeded();
   }
 
