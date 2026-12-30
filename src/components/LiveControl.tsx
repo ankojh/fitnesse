@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
-import { LIVE_NO_BEAT_PANEL_MINUTES } from "../../shared/constants";
-import type { NowView } from "../../shared/types";
+import {
+  LIVE_NO_BEAT_PANEL_MINUTES,
+  LIVE_SIGNAL_STALE_SECONDS,
+} from "../../shared/constants";
 import { useLive } from "../live/LiveProvider";
 
-export function LiveControl({
-  view,
-}: {
-  view: NowView;
-}) {
+export function LiveControl() {
   const live = useLive();
   const [expanded, setExpanded] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
@@ -31,9 +29,20 @@ export function LiveControl({
   }
 
   const liveActive = live.status === "live";
-  const bpm =
-    live.currentHr ??
-    (view.signals.live ? view.signals.hr.value : null);
+  const signalAge =
+    live.lastHrAt !== null
+      ? clock - live.lastHrAt
+      : live.liveSinceDevice !== null
+        ? clock - live.liveSinceDevice
+        : null;
+  const freshSignal =
+    live.currentHr !== null &&
+    live.lastHrAt !== null &&
+    clock - live.lastHrAt <= LIVE_SIGNAL_STALE_SECONDS * 1000;
+  const noSignal =
+    liveActive &&
+    signalAge !== null &&
+    signalAge > LIVE_SIGNAL_STALE_SECONDS * 1000;
   const noBeatTiming =
     liveActive &&
     !live.hasBeatTiming &&
@@ -50,10 +59,13 @@ export function LiveControl({
             {live.fakeBand && (
               <span className="live-control__fake">Fake band (demo)</span>
             )}
-            {bpm !== null && (
+            {freshSignal && live.currentHr !== null && (
               <span className="live-control__bpm">
-                <strong>{Math.round(bpm)}</strong> bpm
+                <strong>{Math.round(live.currentHr)}</strong> bpm
               </span>
+            )}
+            {noSignal && (
+              <span className="live-control__no-signal">No signal</span>
             )}
             {live.hasBeatTiming ? (
               <>
@@ -149,7 +161,7 @@ export function LiveControl({
               aria-expanded={expanded}
               onClick={() => setExpanded((value) => !value)}
             >
-              {expanded ? "Hide live" : "Live"}
+              {expanded ? "Hide" : "Connect a band"}
             </button>
           </>
         )}

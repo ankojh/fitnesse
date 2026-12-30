@@ -62,32 +62,52 @@ export function rmssdStats(
 ): RmssdStats {
   let totalIntervals = 0;
   let goodIntervals = 0;
-  const keptSegments: number[][] = [];
+  const keptRuns: number[][] = [];
   for (const segment of segments) {
     totalIntervals += segment.length;
-    const inRange = segment.filter(
-      (value) =>
+    const rangeIndices: number[] = [];
+    const rangeValues: number[] = [];
+    segment.forEach((value, index) => {
+      if (
         Number.isFinite(value) &&
         value >= LIVE_RR_MIN_MS &&
-        value <= LIVE_RR_MAX_MS,
-    );
-    const kept = inRange.filter((value, index) => {
+        value <= LIVE_RR_MAX_MS
+      ) {
+        rangeIndices.push(index);
+        rangeValues.push(value);
+      }
+    });
+    const keptFlags = new Array<boolean>(segment.length).fill(false);
+    for (let index = 0; index < rangeValues.length; index += 1) {
+      const value = rangeValues[index]!;
       const neighbours: number[] = [];
       for (let offset = 1; offset <= 3; offset += 1) {
-        const before = inRange[index - offset];
-        const after = inRange[index + offset];
+        const before = rangeValues[index - offset];
+        const after = rangeValues[index + offset];
         if (before !== undefined) neighbours.push(before);
         if (after !== undefined) neighbours.push(after);
       }
       const neighbourMedian = median(neighbours);
-      if (neighbourMedian === null || neighbourMedian <= 0) return true;
-      return (
-        Math.abs(value - neighbourMedian) <=
-        LIVE_RR_OUTLIER_RATIO * neighbourMedian
-      );
-    });
-    goodIntervals += kept.length;
-    keptSegments.push(kept);
+      const keep =
+        neighbourMedian === null || neighbourMedian <= 0
+          ? true
+          : Math.abs(value - neighbourMedian) <=
+            LIVE_RR_OUTLIER_RATIO * neighbourMedian;
+      if (keep) {
+        keptFlags[rangeIndices[index]!] = true;
+        goodIntervals += 1;
+      }
+    }
+    let run: number[] = [];
+    for (let index = 0; index < segment.length; index += 1) {
+      if (keptFlags[index]) {
+        run.push(segment[index]!);
+      } else if (run.length > 0) {
+        keptRuns.push(run);
+        run = [];
+      }
+    }
+    if (run.length > 0) keptRuns.push(run);
   }
   const keptRatio =
     totalIntervals > 0 ? goodIntervals / totalIntervals : 0;
@@ -104,7 +124,7 @@ export function rmssdStats(
   }
   let sumSquares = 0;
   let differences = 0;
-  for (const kept of keptSegments) {
+  for (const kept of keptRuns) {
     for (let index = 1; index < kept.length; index += 1) {
       const difference = kept[index]! - kept[index - 1]!;
       sumSquares += difference * difference;
@@ -137,8 +157,6 @@ export function computeRmssd(
       : (input as readonly (readonly number[])[]);
   return rmssdStats(segments).value;
 }
-
-export const rmssd = computeRmssd;
 
 export function estimateBreathing(
   input: readonly RrPoint[] | readonly number[],
@@ -176,7 +194,14 @@ export function estimateBreathing(
     (point) => point.at > start && point.at <= end,
   );
   if (inWindow.length < 10) return null;
-  const span = inWindow[inWindow.length - 1]!.at - inWindow[0]!.at;
+  const latestSegment = inWindow[inWindow.length - 1]!.segment;
+  const segmentPoints = inWindow.filter(
+    (point) => point.segment === latestSegment,
+  );
+  if (segmentPoints.length < 10) return null;
+  const span =
+    segmentPoints[segmentPoints.length - 1]!.at -
+    segmentPoints[0]!.at;
   if (span < windowMs * LIVE_BREATHING_MIN_SPAN_RATIO) return null;
 
   const sampleRate = LIVE_BREATHING_SAMPLE_HZ;
@@ -188,13 +213,13 @@ export function estimateBreathing(
   for (let index = 0; index < sampleCount; index += 1) {
     const time = start + index * sampleStepMs;
     while (
-      cursor < inWindow.length - 1 &&
-      inWindow[cursor + 1]!.at < time
+      cursor < segmentPoints.length - 1 &&
+      segmentPoints[cursor + 1]!.at < time
     ) {
       cursor += 1;
     }
-    const current = inWindow[cursor]!;
-    const next = inWindow[cursor + 1];
+    const current = segmentPoints[cursor]!;
+    const next = segmentPoints[cursor + 1];
     if (!next || time <= current.at) {
       resampled[index] = current.ms;
     } else if (time >= next.at) {
@@ -264,10 +289,14 @@ export function estimateBreathing(
     }
   }
   if (bandPower <= 0) return null;
-  const peakWithNeighbours =
-    powers[peakK]! +
-    (powers[peakK - 1] ?? 0) +
-    (powers[peakK + 1] ?? 0);
+  const leftNeighbour = powers[peakK - 1] ?? 0;
+  const rightNeighbour = powers[peakK + 1] ?? 0;
+  if (!(peakPower > leftNeighbour && peakPower > rightNeighbour)) {
+    return null;
+  }
+  let peakWithNeighbours = powers[peakK]!;
+  if (peakK - 1 >= minK) peakWithNeighbours += powers[peakK - 1]!;
+  if (peakK + 1 <= maxK) peakWithNeighbours += powers[peakK + 1]!;
   if (
     peakWithNeighbours / bandPower <
     LIVE_BREATHING_PEAK_POWER_RATIO
@@ -277,8 +306,6 @@ export function estimateBreathing(
   const frequency = peakK / durationSeconds;
   return round1(frequency * 60);
 }
-
-export const breathingFromRr = estimateBreathing;
 
 function segmentsFromPoints(
   points: readonly RrPoint[],

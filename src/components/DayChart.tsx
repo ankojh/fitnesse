@@ -397,6 +397,39 @@ export function DayChart({
         );
   const tooltipY = top + 4;
 
+  let previousLabelRight: number | null = null;
+  const spanLabels = day.spans.map((span) => {
+    const startMs = Math.max(span.start, dayStart);
+    const endMs = span.end ?? Math.min(serverNow, dayEnd);
+    const startOffset = (startMs - dayStart) / MS_PER_MINUTE;
+    const endOffset = (endMs - dayStart) / MS_PER_MINUTE;
+    const x1 = xFor(
+      Math.max(domainStartMin, Math.min(domainEndMin, startOffset)),
+    );
+    const x2raw = xFor(
+      Math.max(domainStartMin, Math.min(domainEndMin, endOffset)),
+    );
+    const x2 = Math.max(x1 + 2, x2raw);
+    const spanWidth = x2 - x1;
+    const label = span.kind === "block" ? "Block" : "Break";
+    let showLabel = spanWidth >= 28;
+    if (showLabel) {
+      const center = x1 + spanWidth / 2;
+      const halfWidth = label.length * 3;
+      const labelLeft = center - halfWidth;
+      const labelRight = center + halfWidth;
+      if (
+        previousLabelRight !== null &&
+        labelLeft < previousLabelRight + 4
+      ) {
+        showLabel = false;
+      } else {
+        previousLabelRight = labelRight;
+      }
+    }
+    return { span, x1, spanWidth, label, showLabel };
+  });
+
   return (
     <section className="card day-chart" aria-labelledby="day-chart-title">
       <div className="day-chart__header">
@@ -581,49 +614,34 @@ export function DayChart({
             rx={3}
             className="chart-strip-bg"
           />
-          {day.spans.map((span) => {
-            const startMs = Math.max(span.start, dayStart);
-            const endMs =
-              span.end ?? Math.min(serverNow, dayEnd);
-            const startOffset = (startMs - dayStart) / MS_PER_MINUTE;
-            const endOffset = (endMs - dayStart) / MS_PER_MINUTE;
-            const x1 = xFor(
-              Math.max(domainStartMin, Math.min(domainEndMin, startOffset)),
-            );
-            const x2raw = xFor(
-              Math.max(domainStartMin, Math.min(domainEndMin, endOffset)),
-            );
-            const x2 = Math.max(x1 + 2, x2raw);
-            const spanWidth = x2 - x1;
-            return (
-              <g key={span.id}>
-                <rect
-                  x={x1}
-                  y={stripY}
-                  width={spanWidth}
-                  height={stripHeight}
-                  rx={2}
-                  className={
-                    span.kind === "block"
-                      ? "chart-span-block"
-                      : "chart-span-break"
-                  }
+          {spanLabels.map(({ span, x1, spanWidth, label, showLabel }) => (
+            <g key={span.id}>
+              <rect
+                x={x1}
+                y={stripY}
+                width={spanWidth}
+                height={stripHeight}
+                rx={2}
+                className={
+                  span.kind === "block"
+                    ? "chart-span-block"
+                    : "chart-span-break"
+                }
+              >
+                <title>{label}</title>
+              </rect>
+              {showLabel && (
+                <text
+                  x={x1 + spanWidth / 2}
+                  y={stripY - 4}
+                  textAnchor="middle"
+                  className="chart-span-label"
                 >
-                  <title>{span.kind === "block" ? "Block" : "Break"}</title>
-                </rect>
-                {spanWidth >= 28 && (
-                  <text
-                    x={x1 + spanWidth / 2}
-                    y={stripY - 4}
-                    textAnchor="middle"
-                    className="chart-span-label"
-                  >
-                    {span.kind === "block" ? "Block" : "Break"}
-                  </text>
-                )}
-              </g>
-            );
-          })}
+                  {label}
+                </text>
+              )}
+            </g>
+          ))}
           {day.checkins.map((checkin, index) => {
             const offset = (checkin.at - dayStart) / MS_PER_MINUTE;
             const cx = xFor(

@@ -120,8 +120,6 @@ export class LiveConnection {
   async connect(): Promise<void> {
     if (this.state.status !== "idle") return;
     const session = ++this.generation;
-    this.retryStartedAt = null;
-    this.retryIndex = 0;
     this.setState({
       status: "connecting",
       deviceName: null,
@@ -130,7 +128,10 @@ export class LiveConnection {
     });
     try {
       const device = await this.requestDevice();
-      if (session !== this.generation) return;
+      if (session !== this.generation) {
+        this.releaseStaleSession(session, device, null);
+        return;
+      }
       this.device = device;
       device.addEventListener(
         "gattserverdisconnected",
@@ -138,6 +139,8 @@ export class LiveConnection {
       );
       await this.openAndSubscribe(session);
       if (session !== this.generation) return;
+      this.retryStartedAt = null;
+      this.retryIndex = 0;
       this.setState({
         status: "live",
         deviceName: device.name ?? null,
@@ -146,6 +149,7 @@ export class LiveConnection {
       });
     } catch (error) {
       if (session !== this.generation) return;
+      if (this.retryStartedAt !== null) return;
       this.releaseDevice();
       const message =
         error instanceof Error && error.name === "NotFoundError"
@@ -254,34 +258,84 @@ export class LiveConnection {
     }
   }
 
+  private releaseStaleSession(
+    session: number,
+    device: LiveDevice,
+    server: LiveGattServer | null,
+  ): void {
+    if (session === this.generation) return;
+    const usedByNewerSession =
+      this.generation > session && this.device === device;
+    if (usedByNewerSession) return;
+    try {
+      if (server) {
+        server.disconnect();
+      } else if (device.gatt?.connected) {
+        device.gatt.disconnect();
+      }
+    } catch {
+      // The link may already be closing.
+    }
+  }
+
   private async openAndSubscribe(session: number): Promise<void> {
     const device = this.device;
     if (!device) throw new Error("No device");
-    const server = await device.gatt.connect();
-    if (session !== this.generation) {
-      throw new Error("Connection cancelled");
-    }
-    const service = await server.getPrimaryService("heart_rate");
-    if (session !== this.generation) {
-      throw new Error("Connection cancelled");
-    }
-    const characteristic =
-      await service.getCharacteristic("heart_rate_measurement");
-    if (session !== this.generation) {
-      throw new Error("Connection cancelled");
-    }
-    if (this.characteristic) {
-      this.characteristic.removeEventListener(
+    let server: LiveGattServer | null = null;
+    let characteristic: LiveCharacteristic | null = null;
+    try {
+      server = await device.gatt.connect();
+      if (session !== this.generation) {
+        this.releaseStaleSession(session, device, server);
+        server = null;
+        throw new Error("Connection cancelled");
+      }
+      const service = await server.getPrimaryService("heart_rate");
+      if (session !== this.generation) {
+        this.releaseStaleSession(session, device, server);
+        server = null;
+        throw new Error("Connection cancelled");
+      }
+      characteristic =
+        await service.getCharacteristic("heart_rate_measurement");
+      if (session !== this.generation) {
+        this.releaseStaleSession(session, device, server);
+        server = null;
+        throw new Error("Connection cancelled");
+      }
+      if (this.characteristic) {
+        this.characteristic.removeEventListener(
+          "characteristicvaluechanged",
+          this.handleValue,
+        );
+      }
+      this.characteristic = characteristic;
+      characteristic.addEventListener(
         "characteristicvaluechanged",
         this.handleValue,
       );
+      await characteristic.startNotifications();
+      if (session !== this.generation) {
+        characteristic.removeEventListener(
+          "characteristicvaluechanged",
+          this.handleValue,
+        );
+        this.releaseStaleSession(session, device, server);
+        server = null;
+        throw new Error("Connection cancelled");
+      }
+    } catch (error) {
+      if (server !== null && session !== this.generation) {
+        if (characteristic !== null) {
+          characteristic.removeEventListener(
+            "characteristicvaluechanged",
+            this.handleValue,
+          );
+        }
+        this.releaseStaleSession(session, device, server);
+      }
+      throw error;
     }
-    this.characteristic = characteristic;
-    characteristic.addEventListener(
-      "characteristicvaluechanged",
-      this.handleValue,
-    );
-    await characteristic.startNotifications();
   }
 
   private handleValue = (event: Event): void => {
@@ -306,8 +360,10 @@ export class LiveConnection {
       );
     }
     this.callbacks.onDiscontinuity();
-    this.retryStartedAt = Date.now();
-    this.retryIndex = 0;
+    if (this.retryStartedAt === null) {
+      this.retryStartedAt = Date.now();
+      this.retryIndex = 0;
+    }
     this.setState({
       status: "reconnecting",
       nextRetryAt: null,
@@ -317,7 +373,7 @@ export class LiveConnection {
   };
 
   private scheduleRetry(): void {
-    this.clearRetryTimer();
+    if (this.retryTimer !== null) return;
     if (!this.device) return;
     const now = Date.now();
     if (this.retryStartedAt === null) this.retryStartedAt = now;

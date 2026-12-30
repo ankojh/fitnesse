@@ -41,12 +41,12 @@ function isTestNudge(id) {
   return !id || id === "test";
 }
 
-async function openPath(path) {
+async function sameOriginWindows() {
   const windowClients = await self.clients.matchAll({
     type: "window",
     includeUncontrolled: true,
   });
-  const existing = windowClients.find((client) => {
+  return windowClients.filter((client) => {
     try {
       return (
         new URL(client.url, self.location.origin).origin ===
@@ -56,35 +56,55 @@ async function openPath(path) {
       return false;
     }
   });
-  if (existing) {
-    let navigated = existing;
-    let navigatedOk = false;
-    try {
-      if (typeof existing.navigate === "function") {
-        const result = await existing.navigate(path);
-        if (result) navigated = result;
-      }
-      navigatedOk = true;
-    } catch {
-      navigatedOk = false;
-    }
-    if (navigatedOk) {
-      try {
-        if (typeof navigated.focus === "function") {
-          await navigated.focus();
-        }
-      } catch {
-        // The navigation already happened; opening another window is unnecessary.
-      }
-      return;
-    }
-  }
-  await self.clients.openWindow(path);
 }
 
-function openNudge(id) {
-  if (isTestNudge(id)) return openPath("/");
-  return openPath(`/?nudge=${encodeURIComponent(id)}`);
+async function focusExistingWindow() {
+  const windows = await sameOriginWindows();
+  if (windows.length === 0) return false;
+  try {
+    await windows[0].focus();
+  } catch {
+    // Focus can be refused by the browser; the window still exists.
+  }
+  return true;
+}
+
+async function postToWindows(message) {
+  const windows = await sameOriginWindows();
+  for (const client of windows) {
+    try {
+      client.postMessage(message);
+    } catch {
+      // One unavailable window must not stop the others.
+    }
+  }
+}
+
+async function focusTestNotification() {
+  const focused = await focusExistingWindow();
+  if (!focused) await self.clients.openWindow("/");
+}
+
+async function openNudge(id) {
+  if (isTestNudge(id)) {
+    await focusTestNotification();
+    return;
+  }
+  const windows = await sameOriginWindows();
+  if (windows.length > 0) {
+    try {
+      await windows[0].focus();
+    } catch {
+      // Focus can be refused by the browser; still message the existing window.
+    }
+    try {
+      windows[0].postMessage({ type: "nudge", id });
+    } catch {
+      // If messaging fails, the user can still open the app themselves.
+    }
+    return;
+  }
+  await self.clients.openWindow(`/?nudge=${encodeURIComponent(id)}`);
 }
 
 self.addEventListener("push", (event) => {
@@ -133,7 +153,7 @@ self.addEventListener("notificationclick", (event) => {
     (async () => {
       notification.close();
       if (isTestNudge(id)) {
-        await openPath("/");
+        await focusTestNotification();
         return;
       }
       if (!action) {
@@ -150,7 +170,9 @@ self.addEventListener("notificationclick", (event) => {
             body: JSON.stringify({ action }),
           },
         );
-        if (response.status === 401 || response.status === 409 || !response.ok) {
+        if (response.ok) {
+          await postToWindows({ type: "refresh" });
+        } else {
           await openNudge(id);
         }
       } catch {

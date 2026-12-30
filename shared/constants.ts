@@ -133,6 +133,7 @@ export const WALK_SUGGEST_SITTING_MINUTES = 45;
 export const CHECKIN_CONTEXT_MINUTES = 10;
 export const CHECKIN_UNDO_MINUTES = 2;
 export const LIVE_MAX_AGE_MINUTES = 3;
+export const LIVE_SIGNAL_STALE_SECONDS = 10;
 
 // Live mode (Ticket 07)
 export const LIVE_MAX_MINUTES_PER_CALL = 30;

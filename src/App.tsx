@@ -6,6 +6,7 @@ import {
   Route,
   Routes,
   useLocation,
+  useNavigate,
 } from "react-router";
 import type { Me } from "../shared/types";
 import { api } from "./lib/api";
@@ -79,6 +80,7 @@ function Header({ me }: { me: Me | null }) {
 function Shell() {
   const queryClient = useQueryClient();
   const location = useLocation();
+  const navigate = useNavigate();
   const {
     data: me,
     isError,
@@ -86,6 +88,28 @@ function Shell() {
   } = useQuery({ queryKey: ["me"], queryFn: api.getMe });
   const sentTimeZone = useRef(false);
   const previousEmail = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as
+        | { type?: unknown; id?: unknown }
+        | null
+        | undefined;
+      if (!data || typeof data !== "object") return;
+      if (data.type === "refresh") {
+        void queryClient.invalidateQueries({ queryKey: ["now"] });
+        void queryClient.invalidateQueries({ queryKey: ["day"] });
+      } else if (data.type === "nudge") {
+        const id = typeof data.id === "string" ? data.id : "";
+        navigate(id ? `/?nudge=${encodeURIComponent(id)}` : "/");
+        void queryClient.invalidateQueries({ queryKey: ["now"] });
+      }
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    return () =>
+      navigator.serviceWorker.removeEventListener("message", onMessage);
+  }, [navigate, queryClient]);
 
   useEffect(() => {
     if (sentTimeZone.current) return;

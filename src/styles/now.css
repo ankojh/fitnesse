@@ -292,6 +292,11 @@
   color: var(--color-muted);
 }
 
+.live-control__no-signal {
+  color: var(--level-fading);
+  font-weight: 600;
+}
+
 .live-control--unsupported {
   display: flex;
   flex-wrap: wrap;

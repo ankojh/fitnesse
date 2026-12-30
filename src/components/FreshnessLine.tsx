@@ -100,7 +100,7 @@ export function FreshnessLine({
         {lowBattery && <span>Battery {battery}%</span>}
       </div>
       <div className="freshness-line__live">
-        <LiveControl view={view} />
+        <LiveControl />
       </div>
       {stepsOld && (
         <p className="freshness-line__stale">

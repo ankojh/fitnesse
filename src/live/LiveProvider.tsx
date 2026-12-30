@@ -35,6 +35,7 @@ export interface LiveContextValue {
   supported: boolean;
   fakeBand: boolean;
   currentHr: number | null;
+  lastHrAt: number | null;
   hasBeatTiming: boolean;
   liveSinceDevice: number | null;
   latestRmssd: number | null;
@@ -81,6 +82,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [connectionState, setConnectionState] =
     useState<LiveConnectionState>(INITIAL_STATE);
   const [currentHr, setCurrentHr] = useState<number | null>(null);
+  const [lastHrAt, setLastHrAt] = useState<number | null>(null);
   const [hasBeatTiming, setHasBeatTiming] = useState(false);
   const [liveSinceDevice, setLiveSinceDevice] = useState<number | null>(
     null,
@@ -96,6 +98,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const sessionGenerationRef = useRef(0);
   const sendingRef = useRef(false);
   const lastAttemptMinuteRef = useRef<number | null>(null);
+  const latestRmssdAtRef = useRef<number | null>(null);
+  const latestRespAtRef = useRef<number | null>(null);
   const fakeStartedRef = useRef(false);
   const previousUserKeyRef = useRef<string | null>(null);
 
@@ -124,6 +128,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
             !measurement.contactDetected;
           if (!contactLost && Number.isFinite(measurement.heartRate)) {
             setCurrentHr(measurement.heartRate);
+            setLastHrAt(receivedAt);
           }
           if (measurement.rrIntervals.length > 0) {
             setHasBeatTiming(true);
@@ -157,9 +162,12 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     pendingRef.current = [];
     sendingRef.current = false;
     lastAttemptMinuteRef.current = null;
+    latestRmssdAtRef.current = null;
+    latestRespAtRef.current = null;
     fakeStartedRef.current = false;
     setConnectionState(INITIAL_STATE);
     setCurrentHr(null);
+    setLastHrAt(null);
     setHasBeatTiming(false);
     setLiveSinceDevice(null);
     setLatestRmssd(null);
@@ -225,9 +233,12 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       .postLive(minutes)
       .then((view) => {
         if (session !== sessionGenerationRef.current) return;
-        offsetRef.current = view.now - Date.now();
-        queryClient.setQueryData<NowView>(["now"], view);
-        void queryClient.invalidateQueries({ queryKey: ["day"] });
+        const cached = queryClient.getQueryData<NowView>(["now"]);
+        if (!cached || view.now >= cached.now) {
+          offsetRef.current = view.now - Date.now();
+          queryClient.setQueryData<NowView>(["now"], view);
+          void queryClient.invalidateQueries({ queryKey: ["day"] });
+        }
         const sent = new Set(batch.map((entry) => entry.minute));
         pendingRef.current = pendingRef.current.filter(
           (entry) => !sent.has(entry.minute),
@@ -257,9 +268,31 @@ export function LiveProvider({ children }: { children: ReactNode }) {
             pendingRef.current.push(record);
           }
         }
-        const latest = finished[finished.length - 1]!;
-        setLatestRmssd(latest.rmssd);
-        setLatestResp(latest.resp);
+        for (const record of finished) {
+          const endedAt = (record.minute + 1) * MS_PER_MINUTE;
+          if (record.rmssd !== null) {
+            latestRmssdAtRef.current = endedAt;
+            setLatestRmssd(record.rmssd);
+          }
+          if (record.resp !== null) {
+            latestRespAtRef.current = endedAt;
+            setLatestResp(record.resp);
+          }
+        }
+      }
+      if (
+        latestRmssdAtRef.current !== null &&
+        serverNow - latestRmssdAtRef.current > 2 * MS_PER_MINUTE
+      ) {
+        latestRmssdAtRef.current = null;
+        setLatestRmssd(null);
+      }
+      if (
+        latestRespAtRef.current !== null &&
+        serverNow - latestRespAtRef.current > 2 * MS_PER_MINUTE
+      ) {
+        latestRespAtRef.current = null;
+        setLatestResp(null);
       }
       const cutoff =
         serverNow - LIVE_RETRY_KEEP_MINUTES * MS_PER_MINUTE;
@@ -282,8 +315,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     pendingRef.current = [];
     sendingRef.current = false;
     lastAttemptMinuteRef.current = null;
+    latestRmssdAtRef.current = null;
+    latestRespAtRef.current = null;
     setConnectionState(INITIAL_STATE);
     setCurrentHr(null);
+    setLastHrAt(null);
     setHasBeatTiming(false);
     setLiveSinceDevice(null);
     setLatestRmssd(null);
@@ -302,6 +338,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     supported: fakeBand || bluetoothAvailable(),
     fakeBand,
     currentHr,
+    lastHrAt,
     hasBeatTiming,
     liveSinceDevice,
     latestRmssd,

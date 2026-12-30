@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "react-router";
 import {
   CHECKIN_CONTEXT_MINUTES,
   DEFAULT_SETTINGS,
@@ -40,6 +41,8 @@ function useServerNow(
 
 export function NowPage({ me }: { me: Me }) {
   const queryClient = useQueryClient();
+  const location = useLocation();
+  const nudgeParam = new URLSearchParams(location.search).get("nudge");
   const settings = me.settings ?? DEFAULT_SETTINGS;
   const timeZone = settings.timeZone ?? "UTC";
   const [visible, setVisible] = useState(
@@ -65,12 +68,6 @@ export function NowPage({ me }: { me: Me }) {
   const [nudgeNotice, setNudgeNotice] = useState<string | null>(null);
   const previousBlockId = useRef<string | null>(null);
   const previousLevel = useRef<Level | null>(null);
-  const initialNudgeId = useRef(
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("nudge"),
-  );
-  const checkedInitialNudge = useRef(false);
 
   useEffect(() => {
     const onVisibility = () => {
@@ -153,12 +150,27 @@ export function NowPage({ me }: { me: Me }) {
   }, [view?.need?.level]);
 
   useEffect(() => {
-    if (!view || checkedInitialNudge.current) return;
-    checkedInitialNudge.current = true;
-    if (initialNudgeId.current && !view.nudge) {
-      setNudgeNotice("This suggestion is out of date");
-    }
-  }, [view]);
+    if (!nudgeParam) return;
+    let cancelled = false;
+    setNudgeNotice(null);
+    void queryClient
+      .fetchQuery<NowView>({
+        queryKey: ["now"],
+        queryFn: api.getNow,
+        staleTime: 0,
+      })
+      .then((next) => {
+        if (!cancelled && !next.nudge) {
+          setNudgeNotice("This suggestion is out of date");
+        }
+      })
+      .catch(() => {
+        // The normal refresh error state handles repeated failures.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [nudgeParam, location.key, queryClient]);
 
   useEffect(() => {
     if (view?.nudge?.id) setNudgeNotice(null);

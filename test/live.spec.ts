@@ -95,6 +95,13 @@ describe("live aggregation", () => {
     withFalseBeat.splice(80, 0, 1600);
     expect(computeRmssd(withFalseBeat)).toBeCloseTo(40, 5);
 
+    const steppedWithFalseBeat = [
+      ...Array.from({ length: 80 }, () => 800),
+      1600,
+      ...Array.from({ length: 80 }, () => 1200),
+    ];
+    expect(computeRmssd(steppedWithFalseBeat)).toBeCloseTo(0, 5);
+
     const acrossGap = [
       Array.from({ length: 80 }, () => 800),
       Array.from({ length: 80 }, () => 1200),

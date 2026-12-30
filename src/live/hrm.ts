@@ -63,6 +63,3 @@ export function parseHeartRateMeasurement(
     rrIntervals,
   };
 }
-
-export const parseHrm = parseHeartRateMeasurement;
-export const parseHeartRate = parseHeartRateMeasurement;
