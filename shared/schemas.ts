@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { SETTINGS_LIMITS } from "./constants";
+import {
+  LIVE_HR_MAX,
+  LIVE_HR_MIN,
+  LIVE_MAX_MINUTES_PER_CALL,
+  LIVE_RESP_MAX,
+  LIVE_RESP_MIN,
+  LIVE_RMSSD_MAX,
+  LIVE_RMSSD_MIN,
+  SETTINGS_LIMITS,
+} from "./constants";
 
 export function isValidTimeZone(timeZone: string): boolean {
   if (timeZone.length === 0) return false;
@@ -68,15 +77,21 @@ export const checkinSchema = z.strictObject({
   spanId: z.string().optional(),
 });
 
+export const liveMinuteSchema = z.strictObject({
+  minute: z.number().int(),
+  hr: z.number().min(LIVE_HR_MIN).max(LIVE_HR_MAX),
+  rmssd: z
+    .number()
+    .min(LIVE_RMSSD_MIN)
+    .max(LIVE_RMSSD_MAX)
+    .nullable(),
+  resp: z.number().min(LIVE_RESP_MIN).max(LIVE_RESP_MAX).nullable(),
+});
+
 export const liveSchema = z.strictObject({
-  minutes: z.array(
-    z.strictObject({
-      minute: z.number().int(),
-      hr: z.number(),
-      rmssd: z.number().nullable(),
-      resp: z.number().nullable(),
-    }),
-  ),
+  minutes: z
+    .array(liveMinuteSchema)
+    .max(LIVE_MAX_MINUTES_PER_CALL),
 });
 
 export const pushSubscribeSchema = z.strictObject({

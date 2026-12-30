@@ -14,6 +14,7 @@ import { checkinRoutes } from "./routes/checkins";
 import { connectRoutes } from "./routes/connect";
 import { dayRoutes } from "./routes/day";
 import { healthRoutes } from "./routes/health";
+import { liveRoutes } from "./routes/live";
 import { meRoutes } from "./routes/me";
 import { nowRoutes } from "./routes/now";
 import { nudgeRoutes } from "./routes/nudges";
@@ -155,6 +156,7 @@ export function createApp(
   app.route("/", dayRoutes);
   app.route("/", pushRoutes);
   app.route("/", nudgeRoutes);
+  app.route("/", liveRoutes);
 
   app.notFound((c) => {
     if (new URL(c.req.url).pathname.startsWith("/api/")) {

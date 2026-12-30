@@ -1,6 +1,7 @@
 import type {
   ApiError as ApiErrorPayload,
   DayView,
+  LiveMinute,
   Me,
   NowView,
   PushState,
@@ -149,4 +150,6 @@ export const api = {
       `/api/push/${encodeURIComponent(id)}/test`,
       jsonPost(),
     ),
+  postLive: (minutes: LiveMinute[]) =>
+    request<NowView>("/api/live", jsonPost({ minutes })),
 };

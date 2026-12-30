@@ -134,6 +134,35 @@ export const CHECKIN_CONTEXT_MINUTES = 10;
 export const CHECKIN_UNDO_MINUTES = 2;
 export const LIVE_MAX_AGE_MINUTES = 3;
 
+// Live mode (Ticket 07)
+export const LIVE_MAX_MINUTES_PER_CALL = 30;
+export const LIVE_ACCEPT_AGE_MINUTES = 60;
+export const LIVE_HR_MIN = 30;
+export const LIVE_HR_MAX = 220;
+export const LIVE_RMSSD_MIN = 1;
+export const LIVE_RMSSD_MAX = 300;
+export const LIVE_RESP_MIN = 5;
+export const LIVE_RESP_MAX = 35;
+export const LIVE_SEND_INTERVAL_MINUTES = 1;
+export const LIVE_RETRY_KEEP_MINUTES = 30;
+export const LIVE_MIN_HR_SAMPLES = 10;
+export const LIVE_RMSSD_WINDOW_MINUTES = 5;
+export const LIVE_RMSSD_MIN_INTERVALS = 150;
+export const LIVE_RMSSD_MIN_KEPT_RATIO = 0.8;
+export const LIVE_RR_MIN_MS = 300;
+export const LIVE_RR_MAX_MS = 2000;
+export const LIVE_RR_OUTLIER_RATIO = 0.2;
+export const LIVE_BREATHING_WINDOW_MINUTES = 2;
+export const LIVE_BREATHING_SAMPLE_HZ = 4;
+export const LIVE_BREATHING_MIN_HZ = 0.1;
+export const LIVE_BREATHING_MAX_HZ = 0.5;
+export const LIVE_BREATHING_PEAK_POWER_RATIO = 0.35;
+export const LIVE_BREATHING_MIN_SPAN_RATIO = 0.8;
+export const LIVE_RECONNECT_DELAYS_SECONDS = [2, 5, 15, 30] as const;
+export const LIVE_RECONNECT_STEADY_SECONDS = 60;
+export const LIVE_RECONNECT_MAX_MINUTES = 30;
+export const LIVE_NO_BEAT_PANEL_MINUTES = 2;
+
 // Dashboard pause and chart
 export const PAUSE_SHORT_HOURS = 1;
 export const PAUSE_UNTIL_NEXT_SHIFT_MIN_HOURS = 8;

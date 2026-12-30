@@ -3,6 +3,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { setUnauthorizedHandler } from "./lib/api";
+import {
+  LiveProvider,
+  stopLiveEverywhere,
+} from "./live/LiveProvider";
 import "./styles/tokens.css";
 import "./styles/app.css";
 import "./styles/now.css";
@@ -12,6 +16,7 @@ const queryClient = new QueryClient({
 });
 
 setUnauthorizedHandler(() => {
+  stopLiveEverywhere();
   queryClient.clear();
   window.location.reload();
 });
@@ -22,7 +27,9 @@ if (!rootElement) throw new Error("Missing root element");
 createRoot(rootElement).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <App />
+      <LiveProvider>
+        <App />
+      </LiveProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

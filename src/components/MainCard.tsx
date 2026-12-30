@@ -245,7 +245,11 @@ export function MainCard({
           disabled={busy}
           onClick={() => onStartBlock(view.nextTargetMin)}
         >
-          {busyAction === "startBlock" ? "Starting…" : "Start a block"}
+          {busyAction === "startBlock"
+            ? "Starting…"
+            : view.signals.live
+              ? "Start a focus block"
+              : "Start a block"}
         </button>
         <button
           type="button"

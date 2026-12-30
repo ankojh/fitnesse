@@ -85,6 +85,57 @@ export async function upsertSteps(
   return result.meta.changes ?? 0;
 }
 
+export async function upsertLiveMinutes(
+  db: D1Database,
+  userId: string,
+  minutes: {
+    minute: number;
+    hr: number;
+    rmssd: number | null;
+    resp: number | null;
+  }[],
+): Promise<void> {
+  if (minutes.length === 0) return;
+  const rows = minutes.map((entry) => ({
+    minute: Math.trunc(entry.minute),
+    live_hr: entry.hr,
+    live_rmssd: entry.rmssd,
+    live_resp: entry.resp,
+  }));
+  const maxMinute = Math.max(...rows.map((row) => row.minute));
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO minutes (user_id, minute, live_hr, live_rmssd, live_resp)
+         SELECT ?1,
+           value ->> 'minute',
+           value ->> 'live_hr',
+           value ->> 'live_rmssd',
+           value ->> 'live_resp'
+         FROM json_each(?2)
+         WHERE 1
+         ON CONFLICT (user_id, minute) DO UPDATE SET
+           live_hr = excluded.live_hr,
+           live_rmssd = excluded.live_rmssd,
+           live_resp = excluded.live_resp
+         WHERE minutes.live_hr IS NOT excluded.live_hr
+            OR minutes.live_rmssd IS NOT excluded.live_rmssd
+            OR minutes.live_resp IS NOT excluded.live_resp`,
+      )
+      .bind(userId, JSON.stringify(rows)),
+    db
+      .prepare(
+        `UPDATE sync_state
+         SET live_through_minute = CASE
+           WHEN live_through_minute IS NULL OR live_through_minute < ?2 THEN ?2
+           ELSE live_through_minute
+         END
+         WHERE user_id = ?1`,
+      )
+      .bind(userId, maxMinute),
+  ]);
+}
+
 export async function upsertNights(
   db: D1Database,
   userId: string,

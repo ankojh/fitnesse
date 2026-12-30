@@ -5,6 +5,7 @@ import {
   formatAgeText,
   SYNC_HINT,
 } from "../lib/dashboard";
+import { LiveControl } from "./LiveControl";
 
 const COVERAGE_COPY = {
   good: "good data",
@@ -97,6 +98,9 @@ export function FreshnessLine({
         <span>{stepsText}</span>
         <span>{coverage}</span>
         {lowBattery && <span>Battery {battery}%</span>}
+      </div>
+      <div className="freshness-line__live">
+        <LiveControl view={view} />
       </div>
       {stepsOld && (
         <p className="freshness-line__stale">

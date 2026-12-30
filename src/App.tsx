@@ -10,6 +10,7 @@ import {
 import type { Me } from "../shared/types";
 import { api } from "./lib/api";
 import { removeBrowserPushSubscription } from "./lib/push";
+import { stopLiveEverywhere } from "./live/LiveProvider";
 import {
   PatternsPage,
   PrivacyPage,
@@ -24,6 +25,7 @@ function SignOutButton() {
 
   async function handleSignOut() {
     setBusy(true);
+    stopLiveEverywhere();
     try {
       await removeBrowserPushSubscription();
       await api.logout();
