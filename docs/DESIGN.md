@@ -162,7 +162,7 @@ interface Me { mode: 'demo' | 'live'; user: { email: string | null } | null; set
   connection: { status: 'none' | 'active' | 'needs_reauth' | 'not_linked' | 'disconnected'; missing: ScopeGroup[] } | null; signInReady: boolean }
 interface SyncSummary { status: 'never' | 'ok' | 'importing' | 'error'; lastAttemptAt: number | null; lastSuccessAt: number | null;
   hrThroughAt: number | null; stepsThroughAt: number | null; importProgress: number | null;   // 0..1
-  nights: number; minutes: number; device: { name: string | null; battery: number | null; syncedAt: number | null } | null; message: string | null }
+  nights: number; device: { name: string | null; battery: number | null; syncedAt: number | null } | null; message: string | null }
 
 interface Reason { key: FeatureKey; text: string; impact: number }        // impact in logits
 interface Signal { value: number | null; at: number | null; state: StreamState }
@@ -330,6 +330,7 @@ Cron `*/5 * * * *`, in this order. A failure in one step never stops a later one
 - First connection creates both backfills: 14 days of minutes, 42 nights. Once a day after both have finished, `minutes_backfill` is set again to the last 48 hours, to catch late syncs. A running range is never replaced. `POST /api/sync/repair` queues 14 days in the same way.
 - Failure: `last_error` is a short code. Retry after `5 min * 2^(fail_count - 1)`, at most 2 h. Never move a cursor or a `through` value past data that was not completely fetched. A partly paged result is a failure.
 - `*_through_minute = MAX(COALESCE(old, 0), newest minute that has that value)`. An empty answer leaves it alone.
+- If a rolling `hr` or `steps` range had to be cut to the 24 h limit and the answer contains a value, queue `minutes_backfill` from the old watermark (at most 14 days back) and `nights_backfill` for the same days, unless either backfill is already running. Do not queue anything while the answer is empty.
 - `invalid_grant` sets `needs_reauth`.
 
 Scopes needed: `steps` → activity; `hr`, HRV, resting heart rate, breathing, SpO2, temperature → vitals; sleep → sleep; device → device. A part whose scope is not granted is not run and shows as `not_granted`.

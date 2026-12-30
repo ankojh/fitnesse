@@ -3,6 +3,8 @@ import {
   MS_PER_DAY,
   NIGHTS_BACKFILL_DAYS,
 } from "../../shared/constants";
+import type { ScopeGroup } from "../../shared/types";
+import { scopeGroupsFromScopes } from "../auth/google";
 
 export type ConnectionStatus =
   | "active"
@@ -47,6 +49,18 @@ export async function saveConnected(
     now: number;
   },
 ): Promise<void> {
+  const existing = await db
+    .prepare("SELECT scopes FROM connections WHERE user_id = ?1")
+    .bind(input.userId)
+    .first<{ scopes: string }>();
+  const oldGroups: Set<ScopeGroup> = existing
+    ? scopeGroupsFromScopes(existing.scopes)
+    : new Set();
+  const newGroups = scopeGroupsFromScopes(input.scopes);
+  const addsScopeGroup =
+    existing === null ||
+    [...newGroups].some((group) => !oldGroups.has(group));
+
   const connection = db
     .prepare(
       `INSERT INTO connections
@@ -73,41 +87,56 @@ export async function saveConnected(
       input.now,
     );
 
-  const minutesBackfill = db
+  const resetParts = db
     .prepare(
-      `INSERT INTO sync_parts (user_id, part, due_at, cursor, range_end)
-       SELECT ?1, 'minutes_backfill', ?2, ?3, ?4
-       WHERE NOT EXISTS (
-         SELECT 1 FROM sync_parts
-         WHERE user_id = ?1 AND part = 'minutes_backfill' AND last_ok_at IS NOT NULL
-       )
-       ON CONFLICT(user_id, part) DO NOTHING`,
+      "UPDATE sync_parts SET due_at = ?2, fail_count = 0, last_error = NULL WHERE user_id = ?1",
     )
-    .bind(
-      input.userId,
-      input.now,
-      input.now - MINUTES_BACKFILL_DAYS * MS_PER_DAY,
-      input.now,
-    );
+    .bind(input.userId, input.now);
 
-  const nightsBackfill = db
-    .prepare(
-      `INSERT INTO sync_parts (user_id, part, due_at, cursor, range_end)
-       SELECT ?1, 'nights_backfill', ?2, ?3, ?4
-       WHERE NOT EXISTS (
-         SELECT 1 FROM sync_parts
-         WHERE user_id = ?1 AND part = 'nights_backfill' AND last_ok_at IS NOT NULL
-       )
-       ON CONFLICT(user_id, part) DO NOTHING`,
-    )
-    .bind(
-      input.userId,
-      input.now,
-      input.now - NIGHTS_BACKFILL_DAYS * MS_PER_DAY,
-      input.now,
-    );
+  const statements = [connection, resetParts];
 
-  await db.batch([connection, minutesBackfill, nightsBackfill]);
+  if (addsScopeGroup) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO sync_parts (user_id, part, due_at, cursor, range_end)
+           VALUES (?1, 'minutes_backfill', ?2, ?3, ?2)
+           ON CONFLICT(user_id, part) DO UPDATE SET
+             due_at = excluded.due_at,
+             cursor = excluded.cursor,
+             range_end = excluded.range_end,
+             fail_count = 0,
+             last_error = NULL,
+             last_ok_at = NULL
+           WHERE sync_parts.cursor IS NULL OR sync_parts.cursor >= sync_parts.range_end`,
+        )
+        .bind(
+          input.userId,
+          input.now,
+          input.now - MINUTES_BACKFILL_DAYS * MS_PER_DAY,
+        ),
+      db
+        .prepare(
+          `INSERT INTO sync_parts (user_id, part, due_at, cursor, range_end)
+           VALUES (?1, 'nights_backfill', ?2, ?3, ?2)
+           ON CONFLICT(user_id, part) DO UPDATE SET
+             due_at = excluded.due_at,
+             cursor = excluded.cursor,
+             range_end = excluded.range_end,
+             fail_count = 0,
+             last_error = NULL,
+             last_ok_at = NULL
+           WHERE sync_parts.cursor IS NULL OR sync_parts.cursor >= sync_parts.range_end`,
+        )
+        .bind(
+          input.userId,
+          input.now,
+          input.now - NIGHTS_BACKFILL_DAYS * MS_PER_DAY,
+        ),
+    );
+  }
+
+  await db.batch(statements);
 }
 
 export async function markNotLinked(

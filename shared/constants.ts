@@ -157,6 +157,7 @@ export const NIGHTS_BACKFILL_DAYS = 42;
 export const MINUTES_REFRESH_HOURS = 48;
 export const MINUTES_REFRESH_INTERVAL_HOURS = 24;
 export const SYNC_REPAIR_DAYS = 14;
+export const SCOPE_MISSING_RETRY_HOURS = 6;
 export const SYNC_RETRY_BASE_MINUTES = 5;
 export const SYNC_RETRY_EXPONENT_BASE = 2;
 export const SYNC_RETRY_MAX_HOURS = 2;

@@ -1,4 +1,8 @@
 import { NUDGE_EVAL_LIVE_MINUTES } from "../../shared/constants";
+import {
+  listActiveConnectionUsers,
+  listEvaluateUsers,
+} from "../db/cron";
 import { deleteExpiredStates } from "../db/oauth-states";
 import { deleteExpiredSessions } from "../db/sessions";
 import { ensureUser, userExists } from "../db/users";
@@ -44,10 +48,7 @@ export async function runCron(env: Env, now: number): Promise<void> {
       }
       userIds = [DEMO_USER_ID];
     } else {
-      const result = await env.DB.prepare(
-        "SELECT user_id FROM connections WHERE status = 'active'",
-      ).all<{ user_id: string }>();
-      userIds = result.results.map((row) => row.user_id);
+      userIds = await listActiveConnectionUsers(env.DB);
     }
     for (const userId of userIds) {
       try {
@@ -65,20 +66,10 @@ export async function runCron(env: Env, now: number): Promise<void> {
   // 3. Evaluate and nudge eligible users.
   try {
     const liveCutoff = Math.floor(now / 60_000) - NUDGE_EVAL_LIVE_MINUTES;
-    const result = await env.DB.prepare(
-      `SELECT user_id FROM connections WHERE status = 'active'
-       UNION
-       SELECT user_id FROM spans WHERE ended_at IS NULL
-       UNION
-       SELECT DISTINCT user_id FROM minutes
-       WHERE (live_hr IS NOT NULL OR live_rmssd IS NOT NULL OR live_resp IS NOT NULL)
-         AND minute >= ?1`,
-    )
-      .bind(liveCutoff)
-      .all<{ user_id: string }>();
-    for (const row of result.results) {
+    const userIds = await listEvaluateUsers(env.DB, liveCutoff);
+    for (const userId of userIds) {
       try {
-        await evaluateAndNudge(env, row.user_id, now);
+        await evaluateAndNudge(env, userId, now);
       } catch {
         // One user's failure never stops another user.
       }

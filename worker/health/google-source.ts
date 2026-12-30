@@ -1,10 +1,6 @@
 import { GOOGLE_REQUEST_TIMEOUT_MS, MAIN_SLEEP_MIN_MINUTES } from "../../shared/constants";
 import type { ScopeGroup } from "../../shared/types";
-import {
-  ALL_SCOPE_GROUPS,
-  HEALTH_SCOPE_BY_GROUP,
-  parseScopes,
-} from "../auth/google";
+import { scopeGroupsFromScopes } from "../auth/google";
 import { getAccessToken } from "../auth/tokens";
 import type { Env } from "../env";
 import { addDays } from "../lib/time";
@@ -227,12 +223,7 @@ export class GoogleSource implements HealthSource {
     this.userId = options.userId;
     this.fetchImpl = options.fetchImpl;
     this.now = options.now;
-    const grantedScopes = parseScopes(options.scopes);
-    this.granted = new Set(
-      ALL_SCOPE_GROUPS.filter((group) =>
-        grantedScopes.has(HEALTH_SCOPE_BY_GROUP[group]),
-      ),
-    );
+    this.granted = scopeGroupsFromScopes(options.scopes);
   }
 
   private async token(force: boolean): Promise<string> {
@@ -285,7 +276,15 @@ export class GoogleSource implements HealthSource {
       return this.send(url, init, scopeGroup, removeScopeOnMissing, true);
     }
 
-    const text = await response.text();
+    let text: string;
+    try {
+      text = await response.text();
+    } catch {
+      if (signal.aborted) {
+        throw new HealthApiError("timeout", true);
+      }
+      throw new HealthApiError("network", true);
+    }
     let body: unknown = null;
     let parsed = false;
     if (text.length > 0) {
@@ -375,12 +374,13 @@ export class GoogleSource implements HealthSource {
     valueField: "beatsPerMinuteAvg" | "countSum",
     fromMinute: number,
     toMinute: number,
+    scopeGroup: ScopeGroup,
   ): Promise<MinutePoint[]> {
     const from = Math.floor(fromMinute);
     const to = Math.ceil(toMinute);
     if (to <= from) return [];
     const points = await this.fetchPages<MinutePoint>({
-      scopeGroup: "vitals",
+      scopeGroup,
       method: "POST",
       urlForPage: () => this.rollupUrl(dataType),
       bodyForPage: (pageToken) => {
@@ -434,12 +434,20 @@ export class GoogleSource implements HealthSource {
       "beatsPerMinuteAvg",
       fromMinute,
       toMinute,
+      "vitals",
     );
   }
 
   steps(fromMinute: number, toMinute: number): Promise<MinutePoint[]> {
     if (!this.granted.has("activity")) return Promise.resolve([]);
-    return this.rollup("steps", "steps", "countSum", fromMinute, toMinute);
+    return this.rollup(
+      "steps",
+      "steps",
+      "countSum",
+      fromMinute,
+      toMinute,
+      "activity",
+    );
   }
 
   private async fetchSleep(fromDate: string, toDate: string): Promise<SleepSession[]> {

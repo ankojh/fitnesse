@@ -1,9 +1,13 @@
 import { Hono } from "hono";
-import type { SyncSummary } from "../../shared/types";
+import {
+  ALL_SCOPE_GROUPS,
+  scopeGroupsFromScopes,
+} from "../auth/google";
+import type { ScopeGroup, SyncSummary } from "../../shared/types";
 import { errorResponse, type AppEnv } from "../context";
 import { getConnection } from "../db/connections";
 import {
-  getSyncCounts,
+  countNights,
   getSyncParts,
   getSyncState,
   queueRepair,
@@ -44,13 +48,19 @@ export async function buildSyncSummary(
   userId: string,
   _now = Date.now(),
 ): Promise<SyncSummary> {
-  const [state, parts, counts, connection] = await Promise.all([
+  const [state, parts, nightsCount, connection] = await Promise.all([
     getSyncState(env.DB, userId),
     getSyncParts(env.DB, userId),
-    getSyncCounts(env.DB, userId),
+    countNights(env.DB, userId),
     getConnection(env.DB, userId),
   ]);
-  const importProgress = computeImportProgress(parts);
+  const granted: Set<ScopeGroup> =
+    mode === "demo"
+      ? new Set(ALL_SCOPE_GROUPS)
+      : connection?.status === "active"
+        ? scopeGroupsFromScopes(connection.scopes)
+        : new Set();
+  const importProgress = computeImportProgress(parts, granted);
   const failurePart = parts.find(
     (part) => part.last_error !== null && part.last_error !== "not_granted",
   );
@@ -113,8 +123,7 @@ export async function buildSyncSummary(
         ? state.steps_through_minute * 60_000
         : null,
     importProgress,
-    nights: counts.nights,
-    minutes: counts.minutes,
+    nights: nightsCount,
     device: hasDevice
       ? {
           name: state.device_name,

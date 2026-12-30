@@ -34,7 +34,6 @@ export interface SyncSummary {
   stepsThroughAt: number | null;
   importProgress: number | null; // 0..1
   nights: number;
-  minutes: number;
   device: { name: string | null; battery: number | null; syncedAt: number | null } | null;
   message: string | null;
 }

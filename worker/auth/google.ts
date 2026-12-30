@@ -93,6 +93,15 @@ export function missingScopeGroups(scopes: string): ScopeGroup[] {
   );
 }
 
+export function scopeGroupsFromScopes(scope: string): Set<ScopeGroup> {
+  const granted = parseScopes(scope);
+  return new Set(
+    ALL_SCOPE_GROUPS.filter((group) =>
+      granted.has(HEALTH_SCOPE_BY_GROUP[group]),
+    ),
+  );
+}
+
 export function expiresInSeconds(value: unknown): number | null {
   const parsed =
     typeof value === "number"

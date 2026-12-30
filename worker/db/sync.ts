@@ -1,7 +1,6 @@
 import {
   MINUTES_BACKFILL_DAYS,
   MS_PER_DAY,
-  NIGHTS_BACKFILL_DAYS,
   SYNC_REPAIR_DAYS,
 } from "../../shared/constants";
 
@@ -169,16 +168,17 @@ export async function markPartNotGranted(
     userId: string;
     part: SyncPartName;
     lockToken: string;
+    dueAt: number;
   },
 ): Promise<boolean> {
   const result = await db
     .prepare(
       `UPDATE sync_parts
-       SET fail_count = 0, last_error = 'not_granted'
+       SET due_at = ?4, fail_count = 0, last_error = 'not_granted'
        WHERE user_id = ?1 AND part = ?2
          AND EXISTS (SELECT 1 FROM sync_state WHERE user_id = ?1 AND lock_token = ?3)`,
     )
-    .bind(input.userId, input.part, input.lockToken)
+    .bind(input.userId, input.part, input.lockToken, input.dueAt)
     .run();
   return (result.meta.changes ?? 0) > 0;
 }
@@ -262,19 +262,15 @@ export async function updateDevice(
   return (result.meta.changes ?? 0) > 0;
 }
 
-export async function getSyncCounts(
+export async function countNights(
   db: D1Database,
   userId: string,
-): Promise<{ nights: number; minutes: number }> {
+): Promise<number> {
   const row = await db
-    .prepare(
-      `SELECT
-         (SELECT COUNT(*) FROM nights WHERE user_id = ?1) AS nights,
-         (SELECT COUNT(*) FROM minutes WHERE user_id = ?1) AS minutes`,
-    )
+    .prepare("SELECT COUNT(*) AS n FROM nights WHERE user_id = ?1")
     .bind(userId)
-    .first<{ nights: number; minutes: number }>();
-  return { nights: row?.nights ?? 0, minutes: row?.minutes ?? 0 };
+    .first<{ n: number }>();
+  return row?.n ?? 0;
 }
 
 export async function queueRepair(
@@ -316,7 +312,63 @@ export async function queueRepair(
   await db.batch(statements);
 }
 
-export const BACKFILL_DAYS = {
-  minutes: MINUTES_BACKFILL_DAYS,
-  nights: NIGHTS_BACKFILL_DAYS,
-} as const;
+export async function queueGapBackfills(
+  db: D1Database,
+  input: {
+    userId: string;
+    lockToken: string;
+    minutesStart: number;
+    rangeEnd: number;
+    nightsStart: number | null;
+  },
+): Promise<void> {
+  const statements = [
+    db
+      .prepare(
+        `INSERT INTO sync_parts (user_id, part, due_at, cursor, range_end)
+         SELECT ?1, 'minutes_backfill', ?2, ?3, ?4
+         WHERE EXISTS (SELECT 1 FROM sync_state WHERE user_id = ?1 AND lock_token = ?5)
+         ON CONFLICT (user_id, part) DO UPDATE SET
+           due_at = excluded.due_at,
+           cursor = excluded.cursor,
+           range_end = excluded.range_end,
+           fail_count = 0,
+           last_error = NULL
+         WHERE (sync_parts.cursor IS NULL OR sync_parts.cursor >= sync_parts.range_end)
+           AND EXISTS (SELECT 1 FROM sync_state WHERE user_id = ?1 AND lock_token = ?5)`,
+      )
+      .bind(
+        input.userId,
+        input.rangeEnd,
+        input.minutesStart,
+        input.rangeEnd,
+        input.lockToken,
+      ),
+  ];
+  if (input.nightsStart !== null) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO sync_parts (user_id, part, due_at, cursor, range_end)
+           SELECT ?1, 'nights_backfill', ?2, ?3, ?4
+           WHERE EXISTS (SELECT 1 FROM sync_state WHERE user_id = ?1 AND lock_token = ?5)
+           ON CONFLICT (user_id, part) DO UPDATE SET
+             due_at = excluded.due_at,
+             cursor = excluded.cursor,
+             range_end = excluded.range_end,
+             fail_count = 0,
+             last_error = NULL
+           WHERE (sync_parts.cursor IS NULL OR sync_parts.cursor >= sync_parts.range_end)
+             AND EXISTS (SELECT 1 FROM sync_state WHERE user_id = ?1 AND lock_token = ?5)`,
+        )
+        .bind(
+          input.userId,
+          input.rangeEnd,
+          input.nightsStart,
+          input.rangeEnd,
+          input.lockToken,
+        ),
+    );
+  }
+  await db.batch(statements);
+}

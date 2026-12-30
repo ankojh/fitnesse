@@ -16,6 +16,7 @@ import {
   NIGHTS_SYNC_UNTIL_LOCAL_HOUR,
   PRUNE_BATCH_ROWS,
   PRUNE_SYNC_INTERVAL_HOURS,
+  SCOPE_MISSING_RETRY_HOURS,
   SYNC_FAST_INTERVAL_MINUTES,
   SYNC_FIRST_WINDOW_MINUTES,
   SYNC_LEASE_MINUTES,
@@ -30,11 +31,14 @@ import type { ScopeGroup } from "../../shared/types";
 import { GoogleOAuthError } from "../auth/google";
 import { randomToken } from "../auth/crypto";
 import { ReauthNeeded } from "../auth/tokens";
-import { getConnection, markNeedsReauth } from "../db/connections";
+import { getConnection } from "../db/connections";
 import {
+  getSyncParts,
+  getSyncState,
   markPartFailure,
   markPartNotGranted,
   markPartSuccess,
+  queueGapBackfills,
   releaseLease,
   setBackfillRange,
   tryAcquireLease,
@@ -43,7 +47,6 @@ import {
   type SyncPartName,
   type SyncPartRow,
 } from "../db/sync";
-import { getSyncParts, getSyncState } from "../db/sync";
 import {
   pruneMinutes,
   upsertHeartRate,
@@ -116,17 +119,6 @@ function errorCode(error: unknown): string {
   return "error";
 }
 
-async function markConnectionNeedsReauth(
-  db: D1Database,
-  userId: string,
-  now: number,
-): Promise<void> {
-  const connection = await getConnection(db, userId);
-  if (connection && connection.status === "active") {
-    await markNeedsReauth(db, { userId, rev: connection.rev, now });
-  }
-}
-
 export async function createHealthSource(
   env: Env,
   mode: Mode,
@@ -149,9 +141,18 @@ export async function createHealthSource(
   });
 }
 
-export function computeImportProgress(parts: SyncPartRow[]): number | null {
-  const minutes = parts.find((part) => part.part === "minutes_backfill");
-  const nights = parts.find((part) => part.part === "nights_backfill");
+export function computeImportProgress(
+  parts: SyncPartRow[],
+  granted: Set<ScopeGroup>,
+): number | null {
+  const minutes = parts.find(
+    (part) =>
+      part.part === "minutes_backfill" &&
+      (granted.has("vitals") || granted.has("activity")),
+  );
+  const nights = parts.find(
+    (part) => part.part === "nights_backfill" && granted.has("sleep"),
+  );
   if (!minutes && !nights) return null;
   const fractions: number[] = [];
 
@@ -233,7 +234,8 @@ export async function syncStep(
   );
   if (!acquired) return;
 
-  let success = true;
+  let ranPart = false;
+  let hadFailure = false;
   try {
     const state = await getSyncState(db, userId);
     if (!state) return;
@@ -249,11 +251,13 @@ export async function syncStep(
       error: unknown,
     ): Promise<void> => {
       if (error instanceof HealthApiError && error.code === "MISSING_OAUTH_SCOPE") {
-        await markPartNotGranted(db, { userId, part, lockToken });
+        await markPartNotGranted(db, {
+          userId,
+          part,
+          lockToken,
+          dueAt: now + SCOPE_MISSING_RETRY_HOURS * MS_PER_HOUR,
+        });
         return;
-      }
-      if (error instanceof ReauthNeeded) {
-        await markConnectionNeedsReauth(db, userId, now);
       }
       const failCount = row.fail_count + 1;
       await markPartFailure(db, {
@@ -264,14 +268,19 @@ export async function syncStep(
         failCount,
         lastError: errorCode(error),
       });
-      success = false;
+      hadFailure = true;
     };
 
     for (const part of ALL_PARTS) {
       const row = parts.get(part);
       if (!row || row.due_at > now) continue;
       if (!partGranted(part, source.granted)) {
-        await markPartNotGranted(db, { userId, part, lockToken });
+        await markPartNotGranted(db, {
+          userId,
+          part,
+          lockToken,
+          dueAt: now + SCOPE_MISSING_RETRY_HOURS * MS_PER_HOUR,
+        });
       }
     }
 
@@ -283,9 +292,11 @@ export async function syncStep(
     };
 
     const nowMinute = Math.floor(now / MS_PER_MINUTE);
+    const gapWatermarks: number[] = [];
 
     const hrRow = dueRow("hr");
     if (hrRow) {
+      ranPart = true;
       try {
         let fromMinute =
           state.hr_through_minute === null
@@ -293,7 +304,8 @@ export async function syncStep(
             : state.hr_through_minute - SYNC_OVERLAP_MINUTES;
         const toMinute = nowMinute;
         const earliest = toMinute - SYNC_MAX_BACKFILL_HOURS * 60;
-        if (fromMinute < earliest) fromMinute = earliest;
+        const wasCut = fromMinute < earliest;
+        if (wasCut) fromMinute = earliest;
         const raw =
           fromMinute < toMinute
             ? await source.heartRate(fromMinute, toMinute)
@@ -301,6 +313,9 @@ export async function syncStep(
         const points = filterMinutePoints(raw, fromMinute, toMinute).filter(
           (point) => point.hr !== undefined && Number.isFinite(point.hr),
         );
+        if (wasCut && points.length > 0 && state.hr_through_minute !== null) {
+          gapWatermarks.push(state.hr_through_minute);
+        }
         await upsertHeartRate(
           db,
           userId,
@@ -332,6 +347,7 @@ export async function syncStep(
 
     const stepsRow = dueRow("steps");
     if (stepsRow) {
+      ranPart = true;
       try {
         let fromMinute =
           state.steps_through_minute === null
@@ -339,7 +355,8 @@ export async function syncStep(
             : state.steps_through_minute - SYNC_OVERLAP_MINUTES;
         const toMinute = nowMinute;
         const earliest = toMinute - SYNC_MAX_BACKFILL_HOURS * 60;
-        if (fromMinute < earliest) fromMinute = earliest;
+        const wasCut = fromMinute < earliest;
+        if (wasCut) fromMinute = earliest;
         const raw =
           fromMinute < toMinute
             ? await source.steps(fromMinute, toMinute)
@@ -348,6 +365,13 @@ export async function syncStep(
           (point) =>
             point.steps !== undefined && Number.isFinite(point.steps),
         );
+        if (
+          wasCut &&
+          points.length > 0 &&
+          state.steps_through_minute !== null
+        ) {
+          gapWatermarks.push(state.steps_through_minute);
+        }
         await upsertSteps(
           db,
           userId,
@@ -380,6 +404,70 @@ export async function syncStep(
       }
     }
 
+    if (gapWatermarks.length > 0) {
+      const earliestWatermark = Math.min(...gapWatermarks);
+      const minutesStart = Math.max(
+        earliestWatermark * MS_PER_MINUTE,
+        now - MINUTES_BACKFILL_DAYS * MS_PER_DAY,
+      );
+      const backfillsRunning = (
+        ["minutes_backfill", "nights_backfill"] as const
+      ).some((part) => {
+        const row = parts.get(part);
+        return (
+          row !== undefined &&
+          row.cursor !== null &&
+          row.range_end !== null &&
+          row.cursor < row.range_end
+        );
+      });
+      if (minutesStart < now && !backfillsRunning) {
+        const spanDays = Math.min(
+          NIGHTS_BACKFILL_DAYS,
+          Math.max(1, Math.ceil((now - minutesStart) / MS_PER_DAY)),
+        );
+        const nightsStart = source.granted.has("sleep")
+          ? now - spanDays * MS_PER_DAY
+          : null;
+        await queueGapBackfills(db, {
+          userId,
+          lockToken,
+          minutesStart,
+          rangeEnd: now,
+          nightsStart,
+        });
+        const setQueuedPart = (
+          part: "minutes_backfill" | "nights_backfill",
+          cursor: number,
+          rangeEnd: number,
+        ): void => {
+          const existing = parts.get(part);
+          if (existing) {
+            existing.cursor = cursor;
+            existing.range_end = rangeEnd;
+            existing.due_at = now;
+            existing.fail_count = 0;
+            existing.last_error = null;
+          } else {
+            parts.set(part, {
+              user_id: userId,
+              part,
+              due_at: now,
+              fail_count: 0,
+              last_ok_at: null,
+              last_error: null,
+              cursor,
+              range_end: rangeEnd,
+            });
+          }
+        };
+        setQueuedPart("minutes_backfill", minutesStart, now);
+        if (nightsStart !== null) {
+          setQueuedPart("nights_backfill", nightsStart, now);
+        }
+      }
+    }
+
     const otherCandidates: { part: SyncPartName; row: SyncPartRow }[] = [];
     for (const part of OTHER_PRIORITY) {
       const row = dueRow(part);
@@ -393,6 +481,7 @@ export async function syncStep(
     const other = otherCandidates[0];
 
     if (other) {
+      ranPart = true;
       const { part, row } = other;
       try {
         if (part === "minutes_backfill") {
@@ -476,6 +565,7 @@ export async function syncStep(
           if (cursor !== null && rangeEnd !== null && cursor >= rangeEnd) {
             const nightsBackfill = parts.get("nights_backfill");
             const nightsDone =
+              !source.granted.has("sleep") ||
               !nightsBackfill ||
               nightsBackfill.cursor === null ||
               nightsBackfill.range_end === null ||
@@ -648,8 +738,14 @@ export async function syncStep(
       }
     }
   } catch {
-    success = false;
+    hadFailure = true;
   } finally {
-    await releaseLease(db, userId, lockToken, now, success).catch(() => {});
+    await releaseLease(
+      db,
+      userId,
+      lockToken,
+      now,
+      ranPart && !hadFailure,
+    ).catch(() => {});
   }
 }

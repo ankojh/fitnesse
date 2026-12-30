@@ -169,10 +169,6 @@ export function SyncPanel({ mode }: { mode: Me["mode"] }) {
               <dt>Nights stored</dt>
               <dd>{summary.nights}</dd>
             </div>
-            <div>
-              <dt>Minutes stored</dt>
-              <dd>{summary.minutes}</dd>
-            </div>
           </dl>
           {summary.importProgress !== null && (
             <div className="sync-panel__progress">
