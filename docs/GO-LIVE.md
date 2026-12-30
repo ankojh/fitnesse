@@ -46,7 +46,7 @@ These are the steps in the Google Cloud console (`console.cloud.google.com`). Si
 1. Create a new project (project selector → **New Project**) named `<your-project-name>`.
 2. Enable the API: **APIs & Services → Library**, search for **Google Health API**, open it, and click **Enable**.
 3. Open **Google Auth Platform** and configure its pages:
-   - **Branding**: App name `Fitnesse`; user support email and developer contact: your own address; privacy policy URL `https://<your-host>/privacy`; authorized domain: `<your-domain>` (the registered domain, for example `example.com`, never the full hostname such as `fitnesse.example.com`).
+   - **Branding**: App name `Fitnesse`; user support email and developer contact: your own address; privacy policy URL `https://<your-host>/privacy`; authorized domain: `<your-domain>` (the registered domain, for example `example.com`, never the full hostname such as `fitnesse.example.com`; for a `workers.dev` address, `<account-subdomain>.workers.dev`, **unconfirmed**).
    - **Audience**: User type **External**. Add the allowed Google account under test users while you are testing.
    - **Data Access**: Add or ensure these scopes:
      - `openid`
