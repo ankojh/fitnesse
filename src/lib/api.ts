@@ -4,6 +4,7 @@ import type {
   LiveMinute,
   Me,
   NowView,
+  PatternsView,
   PushState,
   Settings,
   SyncSummary,
@@ -152,4 +153,20 @@ export const api = {
     ),
   postLive: (minutes: LiveMinute[]) =>
     request<NowView>("/api/live", jsonPost({ minutes })),
+  getPatterns: () => request<PatternsView>("/api/patterns"),
+  exportPage: (table: string, after: string | null) =>
+    request<{ rows: Record<string, unknown>[]; next: string | null }>(
+      `/api/export?table=${encodeURIComponent(table)}${
+        after !== null ? `&after=${encodeURIComponent(after)}` : ""
+      }`,
+    ),
+  deleteData: (confirm: string) =>
+    request<{ ok: true; revoked?: false; message?: string }>(
+      "/api/data",
+      {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm }),
+      },
+    ),
 };

@@ -44,16 +44,6 @@ export async function deleteSessionByIdHash(
     .run();
 }
 
-export async function deleteSessionsForUser(
-  db: D1Database,
-  userId: string,
-): Promise<void> {
-  await db
-    .prepare("DELETE FROM sessions WHERE user_id = ?1")
-    .bind(userId)
-    .run();
-}
-
 export async function deleteExpiredSessions(
   db: D1Database,
   now: number,

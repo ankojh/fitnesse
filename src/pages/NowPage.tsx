@@ -42,7 +42,9 @@ function useServerNow(
 export function NowPage({ me }: { me: Me }) {
   const queryClient = useQueryClient();
   const location = useLocation();
-  const nudgeParam = new URLSearchParams(location.search).get("nudge");
+  const searchParams = new URLSearchParams(location.search);
+  const nudgeParam = searchParams.get("nudge");
+  const deletedParam = searchParams.get("deleted");
   const settings = me.settings ?? DEFAULT_SETTINGS;
   const timeZone = settings.timeZone ?? "UTC";
   const [visible, setVisible] = useState(
@@ -379,6 +381,11 @@ export function NowPage({ me }: { me: Me }) {
       <div className="sr-only" aria-live="polite">
         {announcement}
       </div>
+      {deletedParam === "1" && (
+        <p className="notice notice--good nudge-notice" role="status">
+          Your data was deleted.
+        </p>
+      )}
       {(nowQuery.isError || actionError) && (
         <p className="notice now-refresh-error" role="status">
           {actionError ?? "Couldn't refresh. Showing the last data."}

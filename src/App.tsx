@@ -13,11 +13,11 @@ import { api } from "./lib/api";
 import { removeBrowserPushSubscription } from "./lib/push";
 import { stopLiveEverywhere } from "./live/LiveProvider";
 import {
-  PatternsPage,
   PrivacyPage,
   SignedOutPage,
 } from "./pages";
 import { NowPage } from "./pages/NowPage";
+import { PatternsPage } from "./pages/PatternsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
 function SignOutButton() {

@@ -12,12 +12,14 @@ import {
 import { authRoutes } from "./routes/auth";
 import { checkinRoutes } from "./routes/checkins";
 import { connectRoutes } from "./routes/connect";
+import { dataRoutes } from "./routes/data";
 import { dayRoutes } from "./routes/day";
 import { healthRoutes } from "./routes/health";
 import { liveRoutes } from "./routes/live";
 import { meRoutes } from "./routes/me";
 import { nowRoutes } from "./routes/now";
 import { nudgeRoutes } from "./routes/nudges";
+import { patternRoutes } from "./routes/patterns";
 import { pushRoutes } from "./routes/push";
 import { settingsRoutes } from "./routes/settings";
 import { syncRoutes } from "./routes/sync";
@@ -157,6 +159,8 @@ export function createApp(
   app.route("/", pushRoutes);
   app.route("/", nudgeRoutes);
   app.route("/", liveRoutes);
+  app.route("/", patternRoutes);
+  app.route("/", dataRoutes);
 
   app.notFound((c) => {
     if (new URL(c.req.url).pathname.startsWith("/api/")) {

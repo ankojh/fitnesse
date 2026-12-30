@@ -4,7 +4,6 @@ import {
 } from "../../shared/constants";
 import {
   deleteSessionByIdHash,
-  deleteSessionsForUser,
   findSession,
   insertSession,
 } from "../db/sessions";
@@ -147,11 +146,4 @@ export async function deleteSession(
   sessionHash: string,
 ): Promise<void> {
   await deleteSessionByIdHash(db, sessionHash);
-}
-
-export async function deleteAllSessions(
-  db: D1Database,
-  userId: string,
-): Promise<void> {
-  await deleteSessionsForUser(db, userId);
 }

@@ -14,6 +14,7 @@ import {
 } from "../components/ConnectControl";
 import { PushSettings } from "../components/PushSettings";
 import { SyncPanel } from "../components/SyncPanel";
+import { YourData } from "../components/YourData";
 
 const WEEKDAYS = [
   { value: 1, label: "Mon" },
@@ -487,6 +488,11 @@ export function SettingsPage({ me }: { me: Me }) {
           <Link to="/privacy">Privacy</Link>
         </p>
       )}
+
+      <section className="card settings-section">
+        <h2>Your data</h2>
+        <YourData />
+      </section>
 
       <SyncPanel mode={me.mode} />
     </section>

@@ -10,7 +10,6 @@ import {
 } from "../../shared/constants";
 import {
   deletePushSubscription,
-  getPushSubscriptionById,
   listPushSubscriptionsForUser,
   markPushSubscriptionOk,
   type PushSubscriptionRow,
@@ -246,36 +245,4 @@ export async function sendNudgePush(
     failed,
     skipped: null,
   };
-}
-
-export async function sendTestPush(
-  env: PushEnv,
-  userId: string,
-  subscriptionId: string,
-  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
-  now: number = Date.now(),
-): Promise<PushDeliveryResult> {
-  if (!pushSendConfigured(env)) {
-    return {
-      ok: false,
-      status: null,
-      removed: false,
-      reason: "unconfigured",
-    };
-  }
-  const subscription = await getPushSubscriptionById(
-    env.DB,
-    userId,
-    subscriptionId,
-  );
-  if (!subscription) {
-    return { ok: false, status: null, removed: false, reason: "missing" };
-  }
-  return sendPushToSubscription(
-    env,
-    subscription,
-    buildPushPayload("test"),
-    fetchImpl,
-    now,
-  );
 }

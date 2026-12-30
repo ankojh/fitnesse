@@ -324,15 +324,18 @@ Cron `*/5 * * * *`, in this order. A failure in one step never stops a later one
 | `hr`, `steps` | from `through - 30 min` (first time: now - 60 min), at most 24 h back, to now | 5 min |
 | `nights` | last 3 dates | 30 min until today's night has sleep and every granted daily value, or until 14:00 local; then 6 h |
 | `device` | paired devices | 1 h |
-| `minutes_backfill` | one 12-hour slice from `cursor` towards `range_end`, then advance | now while running, else idle |
+| `minutes_backfill` | one 12-hour slice from `cursor` towards `range_end`, then advance | due again at once while running (cron sets the pace), else idle |
 | `nights_backfill` | 14 dates per run, 42 in total | same |
 | `baseline` | 6.3 | daily, and when a backfill finishes |
 | `prune` | delete `minutes` older than 30 days, at most 5000 rows | daily |
 
 - First connection creates both backfills: 14 days of minutes, 42 nights. Once a day after both have finished, `minutes_backfill` is set again to the last 48 hours, to catch late syncs. A running range is never replaced. `POST /api/sync/repair` queues 14 days in the same way.
 - Failure: `last_error` is a short code. Retry after `5 min * 2^(fail_count - 1)`, at most 2 h. Never move a cursor or a `through` value past data that was not completely fetched. A partly paged result is a failure.
+- **Gaps over 24 hours**: when a `hr` or `steps` range was cut to 24 hours and the answer contains a value, queue `minutes_backfill` from the old watermark (at most 14 days back) and `nights_backfill` for the same days, unless one is running.
+- A successful connect resets every part (`due_at` now, no errors). If it adds a scope group, both backfills are queued again.
+- Backfills whose scope is not granted count as finished. A 403 for a scope that looked granted is tried again after 6 hours.
+- `last_success_at` changes only when at least one part ran and none failed.
 - `*_through_minute = MAX(COALESCE(old, 0), newest minute that has that value)`. An empty answer leaves it alone.
-- If a rolling `hr` or `steps` range had to be cut to the 24 h limit and the answer contains a value, queue `minutes_backfill` from the old watermark (at most 14 days back) and `nights_backfill` for the same days, unless either backfill is already running. Do not queue anything while the answer is empty.
 - `invalid_grant` sets `needs_reauth`.
 
 Scopes needed: `steps` → activity; `hr`, HRV, resting heart rate, breathing, SpO2, temperature → vitals; sleep → sleep; device → device. A part whose scope is not granted is not run and shows as `not_granted`.

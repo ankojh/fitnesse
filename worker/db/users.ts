@@ -16,6 +16,18 @@ export async function userExists(db: D1Database, id: string): Promise<boolean> {
   return row !== null;
 }
 
+export async function deleteUserData(
+  db: D1Database,
+  userId: string,
+): Promise<void> {
+  await db.batch([
+    db
+      .prepare("DELETE FROM minutes WHERE user_id = ?1")
+      .bind(userId),
+    db.prepare("DELETE FROM users WHERE id = ?1").bind(userId),
+  ]);
+}
+
 export async function ensureUser(
   db: D1Database,
   id: string,

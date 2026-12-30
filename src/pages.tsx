@@ -3,7 +3,9 @@ import type { Me } from "../shared/types";
 
 export function SignedOutPage({ me }: { me: Me }) {
   const location = useLocation();
-  const result = new URLSearchParams(location.search).get("signin");
+  const params = new URLSearchParams(location.search);
+  const result = params.get("signin");
+  const deleted = params.get("deleted");
   const message =
     result === "declined"
       ? "Sign-in was cancelled."
@@ -18,6 +20,24 @@ export function SignedOutPage({ me }: { me: Me }) {
       {message && (
         <p className="notice" role="status">
           {message}
+        </p>
+      )}
+      {deleted === "1" && (
+        <p className="notice notice--good" role="status">
+          Your data was deleted.
+        </p>
+      )}
+      {deleted === "revoke_failed" && (
+        <p className="notice" role="status">
+          Your data was deleted, but Google could not be told to revoke
+          access. Remove Fitnesse&apos;s access at{" "}
+          <a
+            href="https://myaccount.google.com/connections"
+            rel="noreferrer"
+          >
+            myaccount.google.com/connections
+          </a>
+          .
         </p>
       )}
       {!me.signInReady && (
@@ -36,17 +56,6 @@ export function SignedOutPage({ me }: { me: Me }) {
         </button>
         <Link to="/privacy">Privacy</Link>
       </div>
-    </section>
-  );
-}
-
-export function PatternsPage() {
-  return (
-    <section>
-      <h1>Patterns</h1>
-      <p className="placeholder">
-        Patterns from your check-ins will appear here.
-      </p>
     </section>
   );
 }

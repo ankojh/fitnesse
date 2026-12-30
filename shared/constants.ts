@@ -170,6 +170,36 @@ export const PAUSE_UNTIL_NEXT_SHIFT_MIN_HOURS = 8;
 export const CHART_BUCKET_MINUTES = 5;
 export const CHART_GAP_MINUTES = 10;
 
+// Design 8 / Ticket 08 patterns, export and delete
+export const PATTERNS_WINDOW_DAYS = 60;
+export const PATTERNS_TIME_BUCKET_HOURS = 4;
+export const PATTERNS_BUCKET_MIN = 5;
+export const PATTERNS_COMPARISON_MIN = 8;
+export const PATTERNS_SLEEP_SHORT_RATIO = 0.85;
+export const PATTERNS_BREAK_BEFORE_MINUTES = 30;
+export const PATTERNS_BREAK_AFTER_MINUTES = 45;
+export const PATTERNS_SUGGESTION_MIN_LOW = 8;
+export const PATTERNS_SUGGESTION_MIN_DAYS = 5;
+export const PATTERNS_SUGGESTION_MIN_HIGH = 8;
+export const PATTERNS_SUGGESTION_MIN_ELAPSED = 10;
+export const PATTERNS_SUGGESTION_ROUND_MINUTES = 5;
+export const PATTERNS_SUGGESTION_MIN_BLOCK = 20;
+export const PATTERNS_SUGGESTION_MAX_BLOCK = 90;
+export const PATTERNS_SUGGESTION_MIN_DIFFERENCE = 10;
+export const PATTERNS_SUGGESTION_HIGH_EARLIER_MINUTES = 10;
+export const PATTERNS_DISMISS_DAYS = 30;
+export const EXPORT_PAGE_LIMIT = 2000;
+export const EXPORT_TABLES = [
+  "settings",
+  "minutes",
+  "nights",
+  "spans",
+  "checkins",
+  "nudges",
+  "baselines",
+] as const;
+export const DELETE_REVOKE_TIMEOUT_MS = 5_000;
+
 // Design 6.6 Nudge policy
 export const NUDGE_MAX_PER_EPISODE = 2;
 export const NUDGE_MIN_GAP_MINUTES = 20;
