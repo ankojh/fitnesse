@@ -5,3 +5,9 @@ APP_MODE=demo
 # GOOGLE_CLIENT_SECRET=
 # ALLOWED_EMAILS=
 # TOKEN_KEY=
+
+# Web push: generate a key pair with `npm run vapid` and paste it into your
+# local .dev.vars (never commit that file). PUSH_CONTACT is a contact URL.
+# VAPID_PUBLIC_KEY=
+# VAPID_PRIVATE_JWK=
+# PUSH_CONTACT=https://example.invalid/fitnesse

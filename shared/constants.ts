@@ -148,6 +148,16 @@ export const NUDGE_SNOOZE_GAP_MINUTES = 10;
 export const NUDGE_PENDING_TTL_MINUTES = 20;
 export const NUDGE_FLOW_FOCUS = 5;
 
+// Web push (Design 6.6 and 8)
+export const PUSH_MAX_DEVICES = 5;
+export const PUSH_TTL_SECONDS = 600;
+export const PUSH_URGENCY = "high";
+export const PUSH_TOPIC = "break";
+export const PUSH_TIMEOUT_MS = 10_000;
+export const PUSH_TEST_COOLDOWN_MS = 30_000;
+export const PUSH_TITLE = "Ready for a short break?";
+export const PUSH_BODY = "Finish your thought first. Open Fitnesse to see why.";
+
 // Design 7 Sync and schedule
 export const CRON_INTERVAL_MINUTES = 5;
 export const NUDGE_EVAL_LIVE_MINUTES = 10;

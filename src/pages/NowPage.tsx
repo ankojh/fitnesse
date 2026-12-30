@@ -15,6 +15,10 @@ import { CheckinControl } from "../components/CheckinControl";
 import { DayChart } from "../components/DayChart";
 import { FreshnessLine } from "../components/FreshnessLine";
 import { MainCard } from "../components/MainCard";
+import {
+  NudgeBanner,
+  type NudgeAnswer,
+} from "../components/NudgeBanner";
 import { ReadinessCard } from "../components/ReadinessCard";
 
 function useServerNow(
@@ -58,8 +62,15 @@ export function NowPage({ me }: { me: Me }) {
     endedAt: number;
   } | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [nudgeNotice, setNudgeNotice] = useState<string | null>(null);
   const previousBlockId = useRef<string | null>(null);
   const previousLevel = useRef<Level | null>(null);
+  const initialNudgeId = useRef(
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("nudge"),
+  );
+  const checkedInitialNudge = useRef(false);
 
   useEffect(() => {
     const onVisibility = () => {
@@ -141,6 +152,18 @@ export function NowPage({ me }: { me: Me }) {
     previousLevel.current = level;
   }, [view?.need?.level]);
 
+  useEffect(() => {
+    if (!view || checkedInitialNudge.current) return;
+    checkedInitialNudge.current = true;
+    if (initialNudgeId.current && !view.nudge) {
+      setNudgeNotice("This suggestion is out of date");
+    }
+  }, [view]);
+
+  useEffect(() => {
+    if (view?.nudge?.id) setNudgeNotice(null);
+  }, [view?.nudge?.id]);
+
   const applyView = useCallback(
     (next: NowView) => {
       queryClient.setQueryData<NowView>(["now"], next);
@@ -219,6 +242,41 @@ export function NowPage({ me }: { me: Me }) {
         }
       },
     );
+  }
+
+  async function handleNudgeAnswer(action: NudgeAnswer) {
+    if (!view?.nudge) return;
+    const nudgeId = view.nudge.id;
+    setBusyAction(`nudge-${action}`);
+    setActionError(null);
+    setNudgeNotice(null);
+    try {
+      const next = await api.nudgeAction(nudgeId, action);
+      applyView(next);
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "nudge_expired") {
+        if (error.view) applyView(error.view);
+        else {
+          void queryClient.invalidateQueries({ queryKey: ["now"] });
+        }
+        setNudgeNotice("This suggestion is out of date");
+      } else if (
+        error instanceof ApiError &&
+        error.code === "state_changed" &&
+        error.view
+      ) {
+        applyView(error.view);
+        setActionError("This changed on another device");
+      } else {
+        setActionError(
+          error instanceof ApiError
+            ? error.message
+            : "Couldn't do that. Check your connection and try again.",
+        );
+      }
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   async function handlePause(until: number | null) {
@@ -314,6 +372,21 @@ export function NowPage({ me }: { me: Me }) {
         <p className="notice now-refresh-error" role="status">
           {actionError ?? "Couldn't refresh. Showing the last data."}
         </p>
+      )}
+      {nudgeNotice && (
+        <p className="notice nudge-notice" role="status">
+          {nudgeNotice}
+        </p>
+      )}
+      {view.nudge && (
+        <NudgeBanner
+          nudge={view.nudge}
+          reasons={view.need?.reasons ?? []}
+          busy={busyAction !== null}
+          onAnswer={(action) => {
+            void handleNudgeAnswer(action);
+          }}
+        />
       )}
       <div className="now-grid">
         <MainCard

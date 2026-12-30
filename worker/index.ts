@@ -16,6 +16,8 @@ import { dayRoutes } from "./routes/day";
 import { healthRoutes } from "./routes/health";
 import { meRoutes } from "./routes/me";
 import { nowRoutes } from "./routes/now";
+import { nudgeRoutes } from "./routes/nudges";
+import { pushRoutes } from "./routes/push";
 import { settingsRoutes } from "./routes/settings";
 import { syncRoutes } from "./routes/sync";
 import { runCron } from "./run/cron";
@@ -151,6 +153,8 @@ export function createApp(
   app.route("/", nowRoutes);
   app.route("/", checkinRoutes);
   app.route("/", dayRoutes);
+  app.route("/", pushRoutes);
+  app.route("/", nudgeRoutes);
 
   app.notFound((c) => {
     if (new URL(c.req.url).pathname.startsWith("/api/")) {

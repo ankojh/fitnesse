@@ -12,6 +12,7 @@ import {
   CONNECT_RESPONSE_COPY,
   ConnectControl,
 } from "../components/ConnectControl";
+import { PushSettings } from "../components/PushSettings";
 import { SyncPanel } from "../components/SyncPanel";
 
 const WEEKDAYS = [
@@ -382,6 +383,16 @@ export function SettingsPage({ me }: { me: Me }) {
             </p>
           )}
         </div>
+      </section>
+
+      <section className="card settings-section">
+        <h2>Break nudges</h2>
+        <PushSettings
+          settings={settings}
+          savingField={savingField}
+          fieldErrors={fieldErrors}
+          onSaveSettings={saveField}
+        />
       </section>
 
       <section className="card settings-section">

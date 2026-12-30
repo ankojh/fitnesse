@@ -3,6 +3,7 @@ import type {
   DayView,
   Me,
   NowView,
+  PushState,
   Settings,
   SyncSummary,
 } from "../../shared/types";
@@ -119,5 +120,33 @@ export const api = {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       },
+    ),
+  nudgeAction: (
+    id: string,
+    action: "taken" | "snoozed" | "flow" | "dismissed",
+  ) =>
+    request<NowView>(
+      `/api/nudges/${encodeURIComponent(id)}/action`,
+      jsonPost({ action }),
+    ),
+  getPush: () => request<PushState>("/api/push"),
+  subscribePush: (input: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+    label: string;
+  }) => request<{ id: string }>("/api/push/subscribe", jsonPost(input)),
+  deletePush: (id: string) =>
+    request<{ ok: true }>(
+      `/api/push/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    ),
+  testPush: (id: string) =>
+    request<{ ok: true }>(
+      `/api/push/${encodeURIComponent(id)}/test`,
+      jsonPost(),
     ),
 };

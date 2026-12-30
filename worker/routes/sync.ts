@@ -5,6 +5,7 @@ import {
   createHealthSource,
   syncStep,
 } from "../health/sync";
+import { runNudge } from "../nudge/run";
 import { runCron } from "../run/cron";
 import { evaluate } from "../run/evaluate";
 import { buildSyncSummary } from "../run/sync-summary";
@@ -86,6 +87,7 @@ syncRoutes.post("/api/demo/tick", async (c) => {
   if (invalid) return invalid;
   const now = Date.now();
   await runCron(c.env, now);
-  const { view } = await evaluate(c.env, user.id, now);
+  const evaluated = await evaluate(c.env, user.id, now);
+  const view = await runNudge(c.env, user.id, evaluated);
   return c.json(view);
 });

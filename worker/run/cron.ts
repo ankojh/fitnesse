@@ -12,6 +12,7 @@ import {
   modeForScheduled,
   type Env,
 } from "../env";
+import { runNudge } from "../nudge/run";
 import { createHealthSource, syncStep } from "../health/sync";
 import { evaluate } from "./evaluate";
 
@@ -20,8 +21,8 @@ async function evaluateAndNudge(
   userId: string,
   now: number,
 ): Promise<void> {
-  await evaluate(env, userId, now);
-  // Nudge policy arrives with the nudge ticket.
+  const evaluated = await evaluate(env, userId, now);
+  await runNudge(env, userId, evaluated);
 }
 
 export async function runCron(env: Env, now: number): Promise<void> {

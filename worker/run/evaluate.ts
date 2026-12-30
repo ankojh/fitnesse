@@ -6,6 +6,7 @@ import {
   LIVE_MAX_AGE_MINUTES,
   MS_PER_HOUR,
   MS_PER_MINUTE,
+  NUDGE_PENDING_TTL_MINUTES,
   SEATED_READY_MINUTES,
   STEPS_MAX_AGE_MINUTES,
 } from "../../shared/constants";
@@ -326,6 +327,19 @@ export async function evaluate(
         ? "working"
         : "on_break";
 
+  const pendingNudge =
+    base.pendingNudge !== null &&
+    episode !== null &&
+    base.pendingNudge.episode_key === episode.key &&
+    base.pendingNudge.at >
+      now - NUDGE_PENDING_TTL_MINUTES * MS_PER_MINUTE
+      ? {
+          id: base.pendingNudge.id,
+          plannedMin: base.pendingNudge.planned_min,
+          at: base.pendingNudge.at,
+        }
+      : null;
+
   const view: NowView = {
     now,
     state,
@@ -370,7 +384,7 @@ export async function evaluate(
       ),
       live,
     },
-    nudge: null,
+    nudge: pendingNudge,
     pausedUntil:
       settings.pausedUntil !== null && settings.pausedUntil > now
         ? settings.pausedUntil

@@ -9,6 +9,7 @@ import {
 } from "react-router";
 import type { Me } from "../shared/types";
 import { api } from "./lib/api";
+import { removeBrowserPushSubscription } from "./lib/push";
 import {
   PatternsPage,
   PrivacyPage,
@@ -24,6 +25,7 @@ function SignOutButton() {
   async function handleSignOut() {
     setBusy(true);
     try {
+      await removeBrowserPushSubscription();
       await api.logout();
     } catch {
       // The local state is cleared below regardless.

@@ -23,6 +23,13 @@ import type {
   SyncStateRow,
 } from "./sync";
 
+export interface PendingNudgeRow {
+  id: string;
+  at: number;
+  episode_key: string;
+  planned_min: number;
+}
+
 export interface EvaluateBaseData {
   settings: Settings;
   state: SyncStateRow | null;
@@ -32,6 +39,7 @@ export interface EvaluateBaseData {
   nights: NightPoint[];
   spans: EpisodeSpan[];
   baseline: BaselineRow | null;
+  pendingNudge: PendingNudgeRow | null;
 }
 
 const NIGHT_COLUMNS = `date, sleep_start, sleep_end, asleep_min, awake_min,
@@ -89,6 +97,15 @@ export async function loadEvaluateBase(
         "SELECT seated_hr, seated_scale, seated_n, computed_at FROM baselines WHERE user_id = ?1",
       )
       .bind(userId),
+    db
+      .prepare(
+        `SELECT id, at, episode_key, planned_min
+         FROM nudges
+         WHERE user_id = ?1 AND status = 'pending'
+         ORDER BY at DESC, rowid DESC
+         LIMIT 1`,
+      )
+      .bind(userId),
   ];
   const results = await db.batch(statements);
 
@@ -102,6 +119,9 @@ export async function loadEvaluateBase(
   const nightRows = (results[5]?.results ?? []) as NightRow[];
   const spanRows = (results[6]?.results ?? []) as SpanRow[];
   const baselineRow = results[7]?.results[0] as BaselineRow | undefined;
+  const pendingNudgeRow = results[8]?.results[0] as
+    | PendingNudgeRow
+    | undefined;
 
   return {
     settings: parseSettingsJson(settingsRow?.json),
@@ -112,5 +132,6 @@ export async function loadEvaluateBase(
     nights: nightRows.map(rowToNight),
     spans: spanRows.map(rowToSpan),
     baseline: baselineRow ?? null,
+    pendingNudge: pendingNudgeRow ?? null,
   };
 }

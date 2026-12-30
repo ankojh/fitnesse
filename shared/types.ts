@@ -125,6 +125,18 @@ export interface PatternsView {
   suggestion: { baseBlockMin: number; text: string } | null;
 }
 
+export interface PushDevice {
+  id: string;
+  label: string;
+  createdAt: number;
+  lastOkAt: number | null;
+}
+
+export interface PushState {
+  publicKey: string | null;
+  devices: PushDevice[];
+}
+
 export interface ApiError {
   code: string;
   message: string;
