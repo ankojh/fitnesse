@@ -55,6 +55,7 @@ nowRoutes.post("/api/blocks/start", async (c) => {
     expectedSpanId: parsed.data.expectedSpanId,
   });
   const { view } = await evaluate(c.env, user.id, Date.now());
+  if (view.span?.kind !== "block") return stateChanged(view);
   return c.json(view);
 });
 
@@ -90,6 +91,7 @@ nowRoutes.post("/api/breaks/start", async (c) => {
     expectedSpanId: parsed.data.expectedSpanId,
   });
   const { view } = await evaluate(c.env, user.id, Date.now());
+  if (view.span?.kind !== "break") return stateChanged(view);
   return c.json(view);
 });
 

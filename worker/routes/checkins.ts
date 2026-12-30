@@ -2,21 +2,62 @@ import { Hono } from "hono";
 import {
   CHECKIN_CONTEXT_MINUTES,
   CHECKIN_UNDO_MINUTES,
+  MOVEMENT_RESET_MINUTES,
   MS_PER_MINUTE,
 } from "../../shared/constants";
 import { checkinSchema } from "../../shared/schemas";
 import { errorResponse, type AppEnv } from "../context";
 import { deleteCheckin, insertCheckin } from "../db/checkins";
+import { getMinutesRange } from "../db/minutes";
 import { latestRecentNightAsleepMin } from "../db/nights";
 import {
   getOwnSpanById,
   storeTimeouts,
 } from "../db/spans";
-import { effectiveSpanEnd } from "../engine/episodes";
+import { effectiveSpanEnd, movementResets } from "../engine/episodes";
 import { evaluate } from "../run/evaluate";
 import { parseJsonBody } from "./helpers";
 
 export const checkinRoutes = new Hono<AppEnv>();
+
+async function endedBlockContext(
+  env: AppEnv["Bindings"],
+  userId: string,
+  span: {
+    id: string;
+    startedAt: number;
+  },
+  end: number,
+  now: number,
+): Promise<{ spanId: string; elapsedMin: number } | null> {
+  if (now - end < 0 || now - end > CHECKIN_CONTEXT_MINUTES * MS_PER_MINUTE) {
+    return null;
+  }
+  const fromMinute =
+    Math.floor(span.startedAt / MS_PER_MINUTE) -
+    (MOVEMENT_RESET_MINUTES - 1);
+  const toMinuteExclusive = Math.ceil(end / MS_PER_MINUTE);
+  const rows = await getMinutesRange(
+    env.DB,
+    userId,
+    fromMinute,
+    toMinuteExclusive,
+  );
+  const resets = movementResets(
+    rows.map((row) => ({ minute: row.minute, steps: row.steps })),
+  )
+    .map((minute) => minute * MS_PER_MINUTE)
+    .filter((resetMs) => resetMs > span.startedAt && resetMs <= end);
+  const lastReset = resets.at(-1);
+  const startedAt = Math.max(span.startedAt, lastReset ?? span.startedAt);
+  return {
+    spanId: span.id,
+    elapsedMin: Math.max(
+      0,
+      Math.floor((end - startedAt) / MS_PER_MINUTE),
+    ),
+  };
+}
 
 async function currentContext(
   env: AppEnv["Bindings"],
@@ -28,43 +69,31 @@ async function currentContext(
     const span = await getOwnSpanById(env.DB, userId, spanId);
     if (span && span.kind === "block") {
       const end = effectiveSpanEnd(span, now);
-      if (end !== null && now - end >= 0) {
-        if (now - end <= CHECKIN_CONTEXT_MINUTES * MS_PER_MINUTE) {
+      if (end === null) {
+        const { view } = await evaluate(env, userId, now);
+        if (view.span?.kind === "block" && view.span.id === span.id) {
           return {
             spanId: span.id,
-            elapsedMin: Math.max(
-              0,
-              Math.floor((end - span.startedAt) / MS_PER_MINUTE),
-            ),
+            elapsedMin: view.episode?.elapsedMin ?? 0,
           };
         }
-      } else if (span.endedAt === null) {
-        return {
-          spanId: span.id,
-          elapsedMin: Math.max(
-            0,
-            Math.floor((now - span.startedAt) / MS_PER_MINUTE),
-          ),
-        };
+      } else {
+        const context = await endedBlockContext(
+          env,
+          userId,
+          span,
+          end,
+          now,
+        );
+        if (context) return context;
       }
     }
   }
   const { view } = await evaluate(env, userId, now);
-  if (view.span?.kind === "block") {
-    return {
-      spanId: view.span.id,
-      elapsedMin:
-        view.episode?.elapsedMin ??
-        Math.max(
-          0,
-          Math.floor((now - view.span.startedAt) / MS_PER_MINUTE),
-        ),
-    };
-  }
-  if (view.episode?.kind === "auto") {
-    return { spanId: null, elapsedMin: view.episode.elapsedMin };
-  }
-  return { spanId: null, elapsedMin: null };
+  return {
+    spanId: view.span?.kind === "block" ? view.span.id : null,
+    elapsedMin: view.episode?.elapsedMin ?? null,
+  };
 }
 
 checkinRoutes.post("/api/checkins", async (c) => {

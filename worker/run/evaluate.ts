@@ -1,4 +1,5 @@
 import {
+  EPISODE_LOAD_BEFORE_MINUTES,
   EPISODE_LOOKBACK_MINUTES,
   FOCUSED_WINDOW_HOURS,
   HR_MAX_AGE_MINUTES,
@@ -23,11 +24,12 @@ import {
   currentEpisode,
   effectiveOpenSpan,
   effectiveSpanEnd,
+  gapResets,
   movementResets,
+  spanTimeoutMs,
 } from "../engine/episodes";
 import {
   breakNeed,
-  computeBodyState,
   type BodyInput,
   type BodyMinute,
 } from "../engine/need";
@@ -74,8 +76,11 @@ function signalFor(
   now: number,
   maxAgeMinutes: number,
 ): Signal {
-  if (!granted) return { value: null, at: null, state: "not_granted" };
-  if (!row) return { value: null, at: null, state: "empty" };
+  if (!row) {
+    return granted
+      ? { value: null, at: null, state: "empty" }
+      : { value: null, at: null, state: "not_granted" };
+  }
   const at = row.minute * MS_PER_MINUTE;
   const state: StreamState =
     now - at >= 0 && now - at <= maxAgeMinutes * MS_PER_MINUTE
@@ -84,18 +89,37 @@ function signalFor(
   return { value: row.value, at, state };
 }
 
-function focusedMinutes(spans: readonly EpisodeSpan[], now: number): number {
+function focusedMinutes(
+  spans: readonly EpisodeSpan[],
+  now: number,
+  episode: ReturnType<typeof currentEpisode>,
+): number {
   const windowStart = now - FOCUSED_WINDOW_HOURS * MS_PER_HOUR;
-  const open = effectiveOpenSpan(spans, now);
   let totalMs = 0;
   for (const span of spans) {
     if (span.kind !== "block") continue;
-    if (open && span.id === open.id) continue;
-    const end = effectiveSpanEnd(span, now);
-    if (end === null) continue;
+    const isOpen =
+      span.endedAt === null &&
+      now < span.startedAt + spanTimeoutMs("block");
+    let stop: number;
+    if (isOpen) {
+      if (
+        !episode ||
+        episode.kind !== "block" ||
+        !episode.key.startsWith(`b:${span.id}:`)
+      ) {
+        continue;
+      }
+      stop = episode.startedAt;
+      if (stop <= span.startedAt) continue;
+    } else {
+      const end = effectiveSpanEnd(span, now);
+      if (end === null) continue;
+      stop = end;
+    }
     const start = Math.max(span.startedAt, windowStart);
-    const stop = Math.min(end, now);
-    if (stop > start) totalMs += stop - start;
+    const end = Math.min(stop, now);
+    if (end > start) totalMs += end - start;
   }
   return totalMs / MS_PER_MINUTE;
 }
@@ -130,9 +154,10 @@ export async function evaluate(
   }
   let startMs: number;
   if (shiftStart !== null) {
-    startMs = openBlock
+    const baseStart = openBlock
       ? Math.min(shiftStart, openBlock.startedAt)
       : shiftStart;
+    startMs = baseStart - EPISODE_LOAD_BEFORE_MINUTES * MS_PER_MINUTE;
   } else {
     startMs = lookbackStart;
   }
@@ -215,9 +240,6 @@ export async function evaluate(
     live,
     seated,
   };
-  const bodyState = episode
-    ? computeBodyState(bodyInput, episode.elapsedMin)
-    : null;
 
   const newestSteps = newestRowWhere(minuteRows, (row) => row.steps);
   const stepsFresh =
@@ -232,11 +254,19 @@ export async function evaluate(
     const resets = movementResets(episodeMinutes)
       .map((minute) => minute * MS_PER_MINUTE)
       .filter((ms) => ms <= asOf);
+    const gapResetsMs = gapResets(episodeMinutes)
+      .map((minute) => minute * MS_PER_MINUTE)
+      .filter((ms) => ms <= asOf);
     const lastReset = resets.at(-1);
-    if (lastReset !== undefined) {
+    const lastGap = gapResetsMs.at(-1);
+    const lastKnownReset = Math.max(
+      lastReset ?? Number.NEGATIVE_INFINITY,
+      lastGap ?? Number.NEGATIVE_INFINITY,
+    );
+    if (Number.isFinite(lastKnownReset)) {
       sittingMin = Math.max(
         0,
-        Math.floor((asOf - lastReset) / MS_PER_MINUTE),
+        Math.floor((asOf - lastKnownReset) / MS_PER_MINUTE),
       );
     } else {
       const known = episodeMinutes
@@ -253,16 +283,26 @@ export async function evaluate(
     ? (base.nights.find((night) => night.sleepEnd === readiness.sleepEnd)
         ?.asleepMin ?? null)
     : null;
-  const need = episode
+  const needResult = episode
     ? breakNeed({
         elapsedMin: episode.elapsedMin,
         targetMin: episode.targetMin,
         sittingMin,
         readinessScore: readiness?.score ?? null,
         sleepAsleepMin,
-        dayFocusedMin: focusedMinutes(base.spans, now),
+        dayFocusedMin: focusedMinutes(base.spans, now, episode),
         body: bodyInput,
       })
+    : null;
+  const need = needResult
+    ? {
+        p: needResult.p,
+        level: needResult.level,
+        coverage: needResult.coverage,
+        reasons: needResult.reasons,
+        missing: needResult.missing,
+        breakMin: needResult.breakMin,
+      }
     : null;
 
   const newestHr = newestRowWhere(minuteRows, effectiveHeartRate);
@@ -308,7 +348,7 @@ export async function evaluate(
         now,
         HR_MAX_AGE_MINUTES,
       ),
-      hrAboveNormal: bodyState?.aboveNormal ?? null,
+      hrAboveNormal: needResult?.bodyState.aboveNormal ?? null,
       steps: signalFor(
         stepsGranted,
         newestSteps,

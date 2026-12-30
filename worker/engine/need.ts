@@ -91,6 +91,7 @@ export interface BreakNeedResult {
   reasons: Reason[];
   missing: FeatureKey[];
   breakMin: number;
+  bodyState: BodyState;
 }
 
 function usable(row: BodyMinute, globalLive: boolean): boolean {
@@ -260,13 +261,6 @@ function bodyState(input: BodyInput, elapsedMin: number): BodyState {
   };
 }
 
-export function computeBodyState(
-  input: BodyInput,
-  elapsedMin: number,
-): BodyState {
-  return bodyState(input, elapsedMin);
-}
-
 function formatMinutes(value: number): string {
   return String(Math.round(value));
 }
@@ -319,9 +313,9 @@ export function breakNeed(input: BreakNeedInput): BreakNeedResult {
   }
   const p = Math.round(finalP * 100) / 100;
   const level: Level =
-    finalP < LEVEL_FADING_MIN
+    p < LEVEL_FADING_MIN
       ? "steady"
-      : finalP < LEVEL_BREAK_MIN
+      : p < LEVEL_BREAK_MIN
         ? "fading"
         : "break";
 
@@ -373,9 +367,20 @@ export function breakNeed(input: BreakNeedInput): BreakNeedResult {
     });
   }
   if (bodyContribution >= REASON_MIN_IMPACT) {
+    const largest = Math.max(
+      body.aboveNormal ?? Number.NEGATIVE_INFINITY,
+      body.drift ?? Number.NEGATIVE_INFINITY,
+      body.hrvRise ?? Number.NEGATIVE_INFINITY,
+    );
+    const text =
+      body.aboveNormal !== null && body.aboveNormal === largest
+        ? "Heart rate is above your usual at your desk"
+        : body.drift !== null && body.drift === largest
+          ? "Heart rate has shifted from the start of this stretch"
+          : "Heart rate variability has risen since the start of this stretch";
     reasons.push({
       key: "body",
-      text: "Heart rate has shifted from the start of this stretch",
+      text,
       impact: bodyContribution,
     });
   }
@@ -396,5 +401,6 @@ export function breakNeed(input: BreakNeedInput): BreakNeedResult {
     reasons: topReasons,
     missing,
     breakMin,
+    bodyState: body,
   };
 }

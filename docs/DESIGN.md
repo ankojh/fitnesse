@@ -128,9 +128,9 @@ JSON only. Errors: `{ "error": { "code": string, "message": string } }`. Every n
 | `POST /api/auth/logout` | `{}` → `{ok:true}` |
 | `GET /api/connect/start`, `GET /api/connect/callback` | redirects |
 | `POST /api/connect/disconnect` | `{}` → `Me` |
-| `GET /api/sync` / `POST /api/sync` | → `SyncSummary`; POST runs one step, at most once per 30 s (demo mode has no 30 s limit so the page can drive the import) |
-| `POST /api/sync/repair` | `{}` → `SyncSummary`; queues a refetch of the last 14 days |
-| `POST /api/demo/tick` | demo only → `NowView`; runs the same function as cron |
+| `GET /api/sync` / `POST /api/sync` | → `SyncSummary`; POST runs one step, at most once per 30 s (no limit in demo mode) |
+| `POST /api/sync/repair` | `{}` → `SyncSummary`, queues a refetch of the last 14 days |
+| `POST /api/demo/tick` | demo only → `NowView` |
 | `GET /api/now` | → `NowView` |
 | `GET /api/day?date=YYYY-MM-DD` | → `DayView` |
 | `POST /api/blocks/start` | `{targetMin?, expectedSpanId: string\|null}` → `NowView` |
@@ -147,7 +147,7 @@ JSON only. Errors: `{ "error": { "code": string, "message": string } }`. Every n
 | `GET /api/export?table=&after=` | → `{rows, next: string\|null}` |
 | `DELETE /api/data` | `{confirm:"delete my data"}` → `{ok:true}` |
 
-`expectedSpanId` is the open span the client was looking at. If it is no longer the open one, answer 409 `state_changed` with the current `NowView` in `error.view`, and the client redraws. This stops an old tab or phone from ending a newer block.
+`expectedSpanId` is the open span the client was looking at. If it is no longer the open one, answer 409 `state_changed` with the current `NowView` in `error.view`, and the client redraws. The same answer is given when a crossing request won and the asked-for kind of span is not the open one afterwards. This stops an old tab or phone from ending a newer block.
 
 ```ts
 type FeatureKey = 'load' | 'sitting' | 'sleep' | 'day_load' | 'body';
@@ -203,7 +203,7 @@ All numbers go in `shared/constants.ts`. They are starting values chosen by judg
 ### 6.1 Time
 
 - **Shift**: for each local date whose weekday is in `workDays`, the half-open interval from `workStart` to `workEnd`, next day if needed. `shiftAt(now)` returns the shift containing now, or null. Always convert local wall times through the time zone, never by adding a fixed offset.
-- "Focused minutes" for `day_load` is block time inside the **last 12 hours**, not counting the current episode. The nudge cap counts the **last 24 hours**. Rolling windows avoid every midnight problem.
+- "Focused minutes" for `day_load` is block time inside the **last 12 hours**, not counting the current episode. The part of an open block before its last movement reset does count. The nudge cap counts the **last 24 hours**. Rolling windows avoid every midnight problem.
 - Effective heart rate for a minute is `COALESCE(live_hr, hr)`.
 
 ### 6.2 Readiness
@@ -243,7 +243,7 @@ Median and MAD come from this histogram. Ready at 300 minutes. Scale floor 3 bpm
 
 ### 6.4 Episodes
 
-An **episode** is one continuous stretch of work. It is derived from stored data every time and never stored. Load minutes from the earlier of the shift start and the open block's start, at most 960 minutes back.
+An **episode** is one continuous stretch of work. It is derived from stored data every time and never stored. Load minutes from 60 minutes before the earlier of the shift start and the open block's start, at most 960 minutes back. The extra hour keeps the newest values and sitting known when a shift has just begun and the band data is behind.
 
 - **Movement reset**: any 5 consecutive minutes that all have known steps and total 150 or more. Overlapping windows merge. The reset time is the end of the last minute **with steps** in the merged run.
 - **Gap reset** (auto only): 10 or more consecutive minutes without a steps value, between known ones. The reset time is the end of the gap.
@@ -263,7 +263,7 @@ A block counts as ended 240 minutes after its start, and a break 60 minutes afte
 | Key | Contribution |
 | --- | --- |
 | `load` | `3.5 * clamp(elapsed / target, 0, 2)` |
-| `sitting` | `1.0 * clamp(sitting / 90, 0, 1.5)`. `sitting` is minutes since the last movement reset. If steps are older than 30 minutes or not granted, use `elapsed` instead, list it as missing and never mention sitting |
+| `sitting` | `1.0 * clamp(sitting / 90, 0, 1.5)`. `sitting` is minutes since the last movement reset or gap reset, whichever is later, because nothing is known about a gap. If steps are older than 30 minutes or not granted, use `elapsed` instead, list it as missing and never mention sitting |
 | `sleep` | `1.0 * (1 - score/100)`. With readiness null use 0.25, list as missing, no reason shown |
 | `day_load` | `0.6 * clamp(focused minutes / 240, 0, 1.5)` |
 | `body` | `0.4 * s`, with s between 0 and 1. **This is the cap for all body signals together** |
@@ -276,7 +276,7 @@ A block counts as ended 240 minutes after its start, and a break 60 minutes afte
 
 `recent` is the median of the 15 minutes ending at the newest heart-rate minute. `early` is minutes 5 to 20 of the episode. Both use only minutes inside this episode, need 5 usable minutes each, a ready baseline, and a newest heart-rate minute 30 minutes old or less. A minute is usable if its steps are 0. If its steps are unknown (live data ahead of the cloud), it is usable, but s is then halved, because a walk cannot be ruled out.
 
-Guards after the sigmoid: elapsed under 15 minutes or `load < 0.4` caps p at 0.39. `elapsed / target >= 1.4` raises p to at least 0.60. Levels: under 0.40 `steady`, under 0.60 `fading`, otherwise `break`.
+Guards after the sigmoid: elapsed under 15 minutes or `load < 0.4` caps p at 0.39. `elapsed / target >= 1.4` raises p to at least 0.60. p is rounded to two decimals first, then the level is read from it: under 0.40 `steady`, under 0.60 `fading`, otherwise `break`.
 
 Reference values: target 50, readiness 75, `day_load` 0, `body` 0, sitting equal to elapsed.
 
@@ -292,7 +292,7 @@ At 35 minutes p is 0.20, and with `body` at its maximum 0.27. With these values 
 
 **Coverage**: `good` if sitting is known and heart rate is usable and readiness is present; `timer_only` if none of the three; otherwise `partial`.
 
-**Reasons**: contributions of 0.15 or more, largest first, at most 3, with the raw numbers: "52 min on task, your target today is 40", "You slept 5 h 40 min", "Little movement for 70 min", "Heart rate has shifted from the start of this stretch". No reason for a value that was filled in.
+**Reasons**: contributions of 0.15 or more, largest first, at most 3, with the raw numbers: "52 min on task, your target today is 40", "You slept 5 h 40 min", "Little movement for 70 min", and for `body` by the signal that was largest: above normal "Heart rate is above your usual at your desk", drift "Heart rate has shifted from the start of this stretch", HRV "Heart rate variability has risen since the start of this stretch". No reason for a value that was filled in.
 
 **Break length**: elapsed up to 30 → 5 min, over 30 → 10. Over 90 → 15, worded "or longer if you like". Suggest a walk when sitting is known and 45 minutes or more.
 

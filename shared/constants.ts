@@ -78,6 +78,7 @@ export const SEATED_READY_MINUTES = 300;
 export const SEATED_SCALE_FLOOR = 3;
 
 // Design 6.4 Episodes
+export const EPISODE_LOAD_BEFORE_MINUTES = 60;
 export const EPISODE_LOOKBACK_MINUTES = 960;
 export const MOVEMENT_RESET_MINUTES = 5;
 export const MOVEMENT_RESET_STEPS = 150;

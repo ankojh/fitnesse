@@ -25,23 +25,6 @@ export function rowToSpan(row: SpanRow): EpisodeSpan {
   };
 }
 
-export async function getRecentSpans(
-  db: D1Database,
-  userId: string,
-  now: number,
-): Promise<EpisodeSpan[]> {
-  const result = await db
-    .prepare(
-      `SELECT id, kind, started_at, ended_at, end_reason, target_min
-       FROM spans
-       WHERE user_id = ?1 AND (ended_at IS NULL OR started_at >= ?2)
-       ORDER BY started_at ASC`,
-    )
-    .bind(userId, now - 24 * 60 * MS_PER_MINUTE)
-    .all<SpanRow>();
-  return result.results.map(rowToSpan);
-}
-
 export async function getSpansForDay(
   db: D1Database,
   userId: string,

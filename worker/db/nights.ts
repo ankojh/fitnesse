@@ -30,22 +30,6 @@ export function rowToNight(row: NightRow): NightPoint {
   return night;
 }
 
-export async function getRecentNights(
-  db: D1Database,
-  userId: string,
-  limit: number,
-): Promise<NightPoint[]> {
-  const result = await db
-    .prepare(
-      `SELECT date, sleep_start, sleep_end, asleep_min, awake_min,
-              hrv_ms, rhr, resp_rate, spo2_avg, temp_delta_c, temp_sd_c
-       FROM nights WHERE user_id = ?1 ORDER BY date DESC LIMIT ?2`,
-    )
-    .bind(userId, limit)
-    .all<NightRow>();
-  return result.results.map(rowToNight);
-}
-
 export async function latestRecentNightAsleepMin(
   db: D1Database,
   userId: string,
