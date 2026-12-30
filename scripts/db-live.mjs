@@ -1,8 +1,7 @@
-import { spawnSync } from "node:child_process";
 import {
   LIVE_CONFIG_NAME,
   loadLiveConfig,
-  wranglerCommand,
+  runWrangler,
 } from "./live-config.mjs";
 
 try {
@@ -12,8 +11,7 @@ try {
   process.exit(1);
 }
 
-const result = spawnSync(
-  wranglerCommand(),
+const result = runWrangler(
   [
     "d1",
     "migrations",

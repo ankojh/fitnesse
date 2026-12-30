@@ -1027,8 +1027,17 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .patterns-bar__track {
+  .patterns-bar__label {
     grid-column: 1 / -1;
+  }
+
+  .patterns-bar__track {
+    grid-column: 1;
+  }
+
+  .patterns-bar__value {
+    grid-column: 2;
+    min-width: 1.5rem;
   }
 
   .patterns-bar__need {

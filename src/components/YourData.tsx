@@ -102,9 +102,12 @@ export function YourData() {
   return (
     <div className="your-data">
       <p>
-        Minute-level data is kept for 30 days. Settings, sleep, check-ins,
-        spans, nudges, push subscriptions and connection details are kept for
-        up to 400 days. <Link to="/privacy">Read the privacy page</Link>.
+        Minutes are kept for 30 days and pruned daily. Nights, spans,
+        check-ins and nudges are kept for 400 days and pruned daily. Settings,
+        connection details, the baseline and push subscriptions have no age
+        limit: they stay until you disconnect, remove the device or delete the
+        data, whichever applies.{" "}
+        <Link to="/privacy">Read the privacy page</Link>.
       </p>
 
       <div className="your-data__block">

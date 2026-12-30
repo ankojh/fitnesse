@@ -111,7 +111,7 @@ CREATE TABLE push_subscriptions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFE
   endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, label TEXT, created_at INTEGER NOT NULL, last_ok_at INTEGER);
 ```
 
-**Retention.** `minutes` keeps 30 days and is pruned daily. Everything else keeps 400 days. The privacy page states both.
+**Retention.** `minutes` keeps 30 days. `nights`, `spans`, `checkins` and `nudges` keep 400 days. Both are pruned daily. Settings, connection details, the baseline and push subscriptions stay until the owner disconnects, removes the device or deletes the data. The privacy page states all of this.
 
 **Settings** JSON and defaults: `timeZone` (`null` until the browser sends one; `null` is treated as UTC), `workDays [1,2,3,4,5]` (ISO weekday on which the shift **starts**), `workStart "09:00"`, `workEnd "18:00"` (an end at or before the start means the next day), `sleepNeedMin 480` (360 to 600), `baseBlockMin 50` (20 to 90), `nudgesEnabled true`, `autoDetect true`, `maxNudgesPerDay 8` (1 to 20), `pausedUntil null`. A choice of UTC is kept as `"UTC"`. If the browser's zone later differs, the app offers to switch and never switches by itself.
 
@@ -193,7 +193,7 @@ interface DayView { date: string; start: number; end: number; shift: { start: nu
 interface LiveMinute { minute: number; hr: number; rmssd: number | null; resp: number | null }
 interface Bucket { label: string; n: number; median: number | null; needed: number }   // median null while needed > 0
 interface PatternsView { checkins: number; byTime: Bucket[]; byElapsed: Bucket[]; sleep: { short: Bucket; other: Bucket };
-  breaks: { pairs: number; change: number | null; needed: number }; suggestion: { baseBlockMin: number; text: string } | null }
+  breaks: { pairs: number; change: number | null; needed: number }; suggestion: { baseBlockMin: number; text: string } | null }   // baseBlockMin is the suggested length
 ```
 
 ## 6. Focus engine
@@ -327,7 +327,7 @@ Cron `*/5 * * * *`, in this order. A failure in one step never stops a later one
 | `minutes_backfill` | one 12-hour slice from `cursor` towards `range_end`, then advance | due again at once while running (cron sets the pace), else idle |
 | `nights_backfill` | 14 dates per run, 42 in total | same |
 | `baseline` | 6.3 | daily, and when a backfill finishes |
-| `prune` | delete `minutes` older than 30 days, at most 5000 rows | daily |
+| `prune` | delete `minutes` older than 30 days, at most 5000 rows, and `nights`, `spans` (never an open one), `checkins` and `nudges` older than 400 days | daily |
 
 - First connection creates both backfills: 14 days of minutes, 42 nights. Once a day after both have finished, `minutes_backfill` is set again to the last 48 hours, to catch late syncs. A running range is never replaced. `POST /api/sync/repair` queues 14 days in the same way.
 - Failure: `last_error` is a short code. Retry after `5 min * 2^(fail_count - 1)`, at most 2 h. Never move a cursor or a `through` value past data that was not completely fetched. A partly paged result is a failure.

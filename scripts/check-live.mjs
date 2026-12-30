@@ -1,8 +1,7 @@
-import { spawnSync } from "node:child_process";
 import {
   LIVE_CONFIG_NAME,
   loadLiveConfig,
-  wranglerCommand,
+  runWrangler,
 } from "./live-config.mjs";
 
 const REQUIRED_SECRETS = [
@@ -20,8 +19,7 @@ try {
   process.exit(1);
 }
 
-const result = spawnSync(
-  wranglerCommand(),
+const result = runWrangler(
   ["secret", "list", "--config", LIVE_CONFIG_NAME, "--format", "json"],
   { encoding: "utf8" },
 );

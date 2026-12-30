@@ -32,13 +32,28 @@ function normalizeHostname(value) {
     .toLowerCase();
 }
 
+function validContactAddress(value) {
+  if (value.length === 0) return true;
+  if (value.startsWith("mailto:")) {
+    return value.length > "mailto:".length && !/\s/.test(value);
+  }
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 let hostname = "";
 while (hostname.length === 0) {
   hostname = normalizeHostname(
     await ask("Hostname (for example focus.example.com): "),
   );
-  if (!/^[a-z0-9.-]+(?::[0-9]+)?$/.test(hostname)) {
-    console.log("Enter a hostname without a scheme or path.");
+  if (!/^[a-z0-9.-]+$/.test(hostname)) {
+    console.log(
+      "Enter a hostname without a scheme, port or path.",
+    );
     hostname = "";
   }
 }
@@ -52,11 +67,21 @@ while (databaseId.length === 0) {
   }
 }
 
-const contactAddress = await ask(
-  "Push contact address (URL or mailto:, optional): ",
-);
+let contactAddress = "";
+while (true) {
+  contactAddress = await ask(
+    "Push contact address (https: URL or mailto:, optional): ",
+  );
+  if (validContactAddress(contactAddress)) break;
+  console.log(
+    "Enter an https: URL or a mailto: address, or leave it empty.",
+  );
+}
 const vapidPublicKey = await ask("VAPID public key (optional): ");
 rl.close();
+if (vapidPublicKey.length > 0 && contactAddress.length === 0) {
+  contactAddress = `https://${hostname}/privacy`;
+}
 
 const config = {
   ...template,

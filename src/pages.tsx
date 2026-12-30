@@ -106,10 +106,12 @@ export function PrivacyPage() {
 
       <h2>How long it is kept</h2>
       <p>
-        Minute-level data is kept for 30 days and pruned daily. Everything
-        else — settings, sleep, check-ins, spans, nudges, push subscriptions
-        and connection details — is kept for up to 400 days. Sign-in sessions
-        last 30 days, and OAuth state expires after 10 minutes.
+        Minute-level data is kept for 30 days and pruned daily. Nights, spans,
+        check-ins and nudges are kept for 400 days and pruned daily. Settings,
+        connection details, the baseline and push subscriptions have no age
+        limit: they stay until you disconnect, remove the device or delete the
+        data, whichever applies. Sign-in sessions last 30 days, and OAuth
+        state expires after 10 minutes.
       </p>
       <p>
         When you delete your data, Fitnesse deletes your rows immediately.

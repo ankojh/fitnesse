@@ -66,10 +66,12 @@ export function DisclosureDialog({
         </p>
         <h3>How long it is kept</h3>
         <p>
-          Minute-level data is kept 30 days. Everything else is kept up to 400
-          days. After deletion, Cloudflare D1&apos;s own recovery window can
-          retain deleted data for up to 7 days on the free plan (30 days on
-          paid plans).
+          Minutes are kept 30 days. Nights, spans, check-ins and nudges are
+          kept 400 days. Settings, connection details, the baseline and push
+          subscriptions stay until you disconnect, remove the device or delete
+          the data, whichever applies. After deletion, Cloudflare D1&apos;s
+          own recovery window can retain deleted data for up to 7 days on the
+          free plan (30 days on paid plans).
         </p>
         <h3>Disconnecting, export and deletion</h3>
         <p>

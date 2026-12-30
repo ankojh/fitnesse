@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   MS_PER_DAY,
+  PATTERNS_COMPARISON_MIN,
   PATTERNS_DISMISS_DAYS,
 } from "../../shared/constants";
 import type { Bucket, Me, PatternsView } from "../../shared/types";
@@ -9,23 +10,21 @@ import { api, ApiError } from "../lib/api";
 
 const DISMISS_KEY = "fitnesse.suggestionDismissed";
 
-interface DismissedSuggestion {
-  text: string;
-  until: number;
-}
-
-function readDismissed(): DismissedSuggestion | null {
+function readDismissed(): number | null {
   try {
     const raw = window.localStorage.getItem(DISMISS_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<DismissedSuggestion>;
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed === "number") return parsed;
     if (
-      typeof parsed.text !== "string" ||
-      typeof parsed.until !== "number"
+      parsed &&
+      typeof parsed === "object" &&
+      "until" in parsed &&
+      typeof (parsed as { until?: unknown }).until === "number"
     ) {
-      return null;
+      return (parsed as { until: number }).until;
     }
-    return { text: parsed.text, until: parsed.until };
+    return null;
   } catch {
     return null;
   }
@@ -53,7 +52,10 @@ function bucketSentence(
     }
     return "Your focus tends to be similar after short sleep and on other nights.";
   }
-  const eligible = buckets.filter((bucket) => bucket.median !== null);
+  const eligible = buckets.filter(
+    (bucket) =>
+      bucket.median !== null && bucket.n >= PATTERNS_COMPARISON_MIN,
+  );
   if (eligible.length < 2) {
     return kind === "time"
       ? "Not enough check-ins across times of day yet to compare."
@@ -129,29 +131,24 @@ function BucketBars({ buckets }: { buckets: readonly Bucket[] }) {
 
 function SuggestionCard({
   suggestion,
+  onNotice,
 }: {
   suggestion: NonNullable<PatternsView["suggestion"]>;
+  onNotice: (message: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const [dismissed, setDismissed] = useState<DismissedSuggestion | null>(
+  const [dismissedUntil, setDismissedUntil] = useState<number | null>(
     () => readDismissed(),
   );
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const match = /Try (\d+)-minute blocks?/.exec(suggestion.text);
-  const suggestedMin = match ? Number(match[1]) : null;
+  const suggestedMin = suggestion.baseBlockMin;
 
-  if (
-    dismissed &&
-    dismissed.text === suggestion.text &&
-    dismissed.until > Date.now()
-  ) {
+  if (dismissedUntil !== null && dismissedUntil > Date.now()) {
     return null;
   }
 
   async function accept() {
-    if (suggestedMin === null) return;
     setBusy(true);
     setError(null);
     try {
@@ -161,7 +158,7 @@ function SuggestionCard({
       queryClient.setQueryData<Me>(["me"], (old) =>
         old ? { ...old, settings } : old,
       );
-      setMessage(`Block length updated to ${suggestedMin} minutes.`);
+      onNotice(`Block length updated to ${suggestedMin} minutes.`);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["patterns"] }),
         queryClient.invalidateQueries({ queryKey: ["now"] }),
@@ -179,17 +176,17 @@ function SuggestionCard({
   }
 
   function dismiss() {
-    const next: DismissedSuggestion = {
-      text: suggestion.text,
-      until: Date.now() + PATTERNS_DISMISS_DAYS * MS_PER_DAY,
-    };
+    const until = Date.now() + PATTERNS_DISMISS_DAYS * MS_PER_DAY;
     try {
-      window.localStorage.setItem(DISMISS_KEY, JSON.stringify(next));
+      window.localStorage.setItem(
+        DISMISS_KEY,
+        JSON.stringify({ until }),
+      );
     } catch {
       // Still hide it for this view.
     }
-    setDismissed(next);
-    setMessage("Suggestion dismissed for 30 days.");
+    setDismissedUntil(until);
+    onNotice("Suggestion dismissed for 30 days.");
   }
 
   return (
@@ -200,12 +197,12 @@ function SuggestionCard({
         <button
           type="button"
           className="button button--primary button--small"
-          disabled={busy || suggestedMin === null}
+          disabled={busy}
           onClick={() => {
             void accept();
           }}
         >
-          {busy ? "Saving…" : `Accept ${suggestedMin ?? ""}-minute blocks`}
+          {busy ? "Saving…" : `Accept ${suggestedMin}-minute blocks`}
         </button>
         <button
           type="button"
@@ -216,11 +213,6 @@ function SuggestionCard({
           Dismiss
         </button>
       </div>
-      {message && (
-        <p className="notice notice--good" role="status">
-          {message}
-        </p>
-      )}
       {error && (
         <p className="field-error" role="alert">
           {error}
@@ -231,6 +223,9 @@ function SuggestionCard({
 }
 
 export function PatternsPage() {
+  const [suggestionNotice, setSuggestionNotice] = useState<string | null>(
+    null,
+  );
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["patterns"],
     queryFn: api.getPatterns,
@@ -274,6 +269,11 @@ export function PatternsPage() {
       <p className="patterns-disclaimer">
         These are patterns in your own check-ins, not a medical assessment.
       </p>
+      {suggestionNotice && (
+        <p className="notice notice--good" role="status">
+          {suggestionNotice}
+        </p>
+      )}
 
       {data.checkins === 0 ? (
         <section className="card patterns-empty">
@@ -298,7 +298,10 @@ export function PatternsPage() {
       ) : (
         <>
           {data.suggestion && (
-            <SuggestionCard suggestion={data.suggestion} />
+            <SuggestionCard
+              suggestion={data.suggestion}
+              onNotice={setSuggestionNotice}
+            />
           )}
 
           <section className="card patterns-finding" aria-labelledby="patterns-time-title">

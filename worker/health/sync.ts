@@ -1,5 +1,6 @@
 import {
   BASELINE_SYNC_INTERVAL_HOURS,
+  DATA_RETENTION_DAYS,
   DEVICE_SYNC_INTERVAL_HOURS,
   MINUTES_BACKFILL_DAYS,
   MINUTES_BACKFILL_SLICE_HOURS,
@@ -55,6 +56,7 @@ import {
   upsertNights,
   upsertSteps,
 } from "../db/minutes";
+import { pruneOldData } from "../db/prune";
 import { getSettings } from "../db/settings";
 import type { Env, Mode } from "../env";
 import { addDays, localDate, localHour } from "../lib/time";
@@ -752,6 +754,16 @@ export async function syncStep(
             db,
             userId,
             cutoffMinute,
+            PRUNE_BATCH_ROWS,
+            lockToken,
+          );
+          const retentionCutoffMs =
+            now - DATA_RETENTION_DAYS * MS_PER_DAY;
+          await pruneOldData(
+            db,
+            userId,
+            retentionCutoffMs,
+            localDate(retentionCutoffMs, timeZone),
             PRUNE_BATCH_ROWS,
             lockToken,
           );

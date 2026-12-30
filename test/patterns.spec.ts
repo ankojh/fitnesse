@@ -77,7 +77,7 @@ describe("patterns", () => {
         highElapsed: 20,
       },
       expected: {
-        baseBlockMin: 50,
+        baseBlockMin: 35,
         text: "Your low-focus ratings tend to come about 35 minutes in. Try 35-minute blocks?",
       },
     },

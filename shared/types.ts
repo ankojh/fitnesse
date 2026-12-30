@@ -122,7 +122,7 @@ export interface PatternsView {
   byElapsed: Bucket[];
   sleep: { short: Bucket; other: Bucket };
   breaks: { pairs: number; change: number | null; needed: number };
-  suggestion: { baseBlockMin: number; text: string } | null;
+  suggestion: { baseBlockMin: number; text: string } | null; // baseBlockMin is the suggested length
 }
 
 export interface PushDevice {

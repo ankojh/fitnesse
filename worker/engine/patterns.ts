@@ -146,7 +146,7 @@ function buildSuggestion(
     return null;
   }
   return {
-    baseBlockMin: settings.baseBlockMin,
+    baseBlockMin: suggested,
     text: `Your low-focus ratings tend to come about ${suggested} minutes in. Try ${suggested}-minute blocks?`,
   };
 }

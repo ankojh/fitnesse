@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 
 export const LIVE_CONFIG_NAME = "wrangler.production.jsonc";
 
@@ -55,4 +56,19 @@ export function loadLiveConfig() {
 
 export function wranglerCommand() {
   return process.platform === "win32" ? "wrangler.cmd" : "wrangler";
+}
+
+export function runWrangler(args, options = {}) {
+  const first = spawnSync(wranglerCommand(), args, options);
+  if (first.error && first.error.code === "ENOENT") {
+    const suffix = process.platform === "win32" ? ".cmd" : "";
+    const local = path.join(
+      process.cwd(),
+      "node_modules",
+      ".bin",
+      `wrangler${suffix}`,
+    );
+    return spawnSync(local, args, options);
+  }
+  return first;
 }
